@@ -94,7 +94,10 @@ async function run(file, text, format, env = process.env) {
     return new Promise(resolve => {
         // Run from the folder of the file, so that relative !include work
         const child = spawn(command, [...args, `-t${format}`, '-charset', 'UTF-8', '-pipe'],
-            { cwd: path.dirname(path.resolve(file)), timeout: 120000, env, windowsHide: true })
+            { cwd: path.dirname(path.resolve(file)), env, windowsHide: true })
+        // Not the `timeout` option: it keeps Node alive for its whole length when the command does not exist
+        const timer = setTimeout(() => child.kill('SIGKILL'), 120000)
+        timer.unref()
         const out = [], err = []
         child.stdout.on('data', d => out.push(d))
         child.stderr.on('data', d => err.push(d))

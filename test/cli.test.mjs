@@ -11,7 +11,7 @@ import { inflateRawSync } from 'node:zlib'
 const cli = fileURLToPath(new URL('../vscode/cli.js', import.meta.url))
 const skip = !fs.existsSync(new URL('../vscode/data/catalog.json', import.meta.url)) && 'run the build first'
 const run = (args, env = {}) => new Promise(resolve => execFile(process.execPath, [cli, ...args],
-    { env: { PATH: '', ...env } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr })))
+    { env: { PATH: '', ...env }, timeout: 15000 }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr })))
 
 test('icons, macros and templates', { skip }, async () => {
     const icons = await run(['icons', 's3', '--limit', '1'])
@@ -41,7 +41,7 @@ test('check and render go through the configured PlantUML, and only there', { sk
     const env = { PLANTUML_SERVER: `http://127.0.0.1:${server.address().port}/` }
 
     const lint = await run(['check', file])
-    assert.equal(lint.code, 1)
+    assert.equal(lint.code, 1) // null when killed for not ending by itself
     assert.match(lint.stdout, /a\.puml:2: warning: Person needs !include <C4\/C4_Context>/)
     assert.match(lint.stdout, /syntax NOT checked/)
 
