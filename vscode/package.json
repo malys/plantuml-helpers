@@ -75,6 +75,12 @@
         "command": "plantumlHelpers.installSkill",
         "title": "Install AI Skill (Claude Code, Codex)",
         "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.visualEditor",
+        "title": "Open Visual Editor",
+        "category": "PlantUML Helpers",
+        "icon": "$(type-hierarchy)"
       }
     ],
     "configuration": {
@@ -124,6 +130,13 @@
           "command": "plantumlHelpers.generate",
           "when": "editorLangId == plantuml",
           "group": "plantuml@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "plantumlHelpers.visualEditor",
+          "when": "editorLangId == plantuml",
+          "group": "navigation"
         }
       ]
     }

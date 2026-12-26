@@ -4,7 +4,7 @@
 const fs = require('fs')
 const path = require('path')
 const zlib = require('zlib')
-const { spawnSync } = require('child_process')
+const { spawn } = require('child_process')
 const core = require('./core.js')
 
 const USAGE = `Usage: node cli.js <command>
@@ -17,9 +17,11 @@ const USAGE = `Usage: node cli.js <command>
 
 PlantUML is found in this order: PLANTUML_SERVER (URL), PLANTUML_JAR (path), "plantuml" on the PATH.`
 
-const catalog = new core.Catalog(require('./data/catalog.json'))
+// The extension only needs run(): it has its own catalog
+const isMain = require.main === module
+const catalog = isMain && new core.Catalog(require('./data/catalog.json'))
 const templates = require('./snippets/architecture.json')
-const nothing = catalog.included('')
+const nothing = isMain && catalog.included('')
 const includes = (key) => catalog.missing(key, nothing).map(k => `!include <${k}>`)
 
 function icons(words, { lib, limit = 12 }) {
@@ -74,8 +76,8 @@ async function render([file], { svg }) {
 }
 
 /** { image } or { error }, or null without PlantUML. Never falls back to a public server: diagrams are private. */
-async function run(file, text, format) {
-    const { PLANTUML_SERVER: server, PLANTUML_JAR: jar } = process.env
+async function run(file, text, format, env = process.env) {
+    const { PLANTUML_SERVER: server, PLANTUML_JAR: jar } = env
     if (server) {
         let response
         try {
@@ -89,13 +91,19 @@ async function run(file, text, format) {
         return { image: Buffer.from(await response.arrayBuffer()) }
     }
     const [command, ...args] = jar ? ['java', '-Djava.awt.headless=true', '-jar', jar] : ['plantuml']
-    // Run from the folder of the file, so that relative !include work
-    const done = spawnSync(command, [...args, `-t${format}`, '-charset', 'UTF-8', '-pipe'],
-        { input: text, cwd: path.dirname(path.resolve(file)), maxBuffer: 1 << 28, timeout: 120000 })
-    if (done.error?.code === 'ENOENT' && !jar) return null
-    if (done.error) return { error: `${command}: ${done.error.message}` }
-    if (done.status !== 0) return { error: done.stderr.toString().trim().split('\n').slice(0, 5).join(' ') || `${command} exited with ${done.status}` }
-    return { image: done.stdout }
+    return new Promise(resolve => {
+        // Run from the folder of the file, so that relative !include work
+        const child = spawn(command, [...args, `-t${format}`, '-charset', 'UTF-8', '-pipe'],
+            { cwd: path.dirname(path.resolve(file)), timeout: 120000, env, windowsHide: true })
+        const out = [], err = []
+        child.stdout.on('data', d => out.push(d))
+        child.stderr.on('data', d => err.push(d))
+        child.stdin.on('error', () => {}) // the exit code tells more
+        child.on('error', e => resolve(e.code === 'ENOENT' && !jar ? null : { error: `${command}: ${e.message}` }))
+        child.on('close', code => resolve(code === 0 ? { image: Buffer.concat(out) }
+            : { error: Buffer.concat(err).toString().trim().split('\n').slice(0, 5).join(' ') || `${command} exited with ${code}` }))
+        child.stdin.end(text)
+    })
 }
 
 /** Text encoding of PlantUML servers: raw deflate, then base64 with their own alphabet. */
@@ -123,5 +131,5 @@ async function main([command, ...rest]) {
     await commands[command](args, options)
 }
 
-module.exports = { encode }
-if (require.main === module) main(process.argv.slice(2)).catch(e => fail(e.message))
+module.exports = { run }
+if (isMain) main(process.argv.slice(2)).catch(e => fail(e.message))

@@ -15,6 +15,16 @@ Run **PlantUML Helpers: New Architecture Diagram** from the command palette and 
 
 The examples of the PlantUML guide are available too: type `puml`, `pgan`, `pmin`...
 
+## Edit visually
+
+**PlantUML Helpers: Open Visual Editor** (icon at the top right of a `.puml` file) shows the diagram as PlantUML really draws it, and you edit on it:
+
+* **double-click** a shape or an arrow to change its label, technology or description;
+* **drag a shape onto another** to connect them, **into a group** to move it there, or onto the background to take it out;
+* **Add** an element or an icon, **Delete**, **Undo**.
+
+Each action makes a small edit in the text, and typing in the text refreshes the image. PlantUML computes the layout, so shapes are not placed by pixel: that keeps the diffs small. It works on C4, cloud and component-style diagrams; elements created by loops, or included from another file, are edited in the text.
+
 ## Find an icon
 
 **PlantUML Helpers: Insert Icon** (also in the right-click menu) searches more than 20,000 icons: AWS, Azure, Google Cloud, Kubernetes, technology logos, Font Awesome, Material, Bootstrap... Type `s3`, `kafka` or `load balancer`; the icon and its `!include` lines are inserted. With the cursor inside a C4 call such as `Container(...)`, it adds `$sprite="..."` instead.

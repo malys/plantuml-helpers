@@ -236,6 +236,8 @@ function splitArgs(text) {
 const paramsOf = (signature) => signature ? splitArgs(signature).args : []
 const paramName = (param) => param.split('=')[0].trim()
 
+const isContainer = (macro) => REGEX_BRACES.test(macro.name)
+
 /** Snippet inserting a call: mandatory parameters, plus technology and description which make a good diagram. */
 function callSnippet(macro, { sequence = false } = {}) {
     const escape = (s) => s.replace(/[\\$}]/g, '\\$&')
@@ -250,7 +252,7 @@ function callSnippet(macro, { sequence = false } = {}) {
             return REGEX_TEXT_PARAM.test(name) ? `"${hole}"` : hole
         })
     const call = `${escape(macro.name)}(${args.join(', ')})`
-    if (!REGEX_BRACES.test(macro.name)) return call
+    if (!isContainer(macro)) return call
     return sequence && /Boundary$/.test(macro.name) ? `${call}\n\t$0\nBoundary_End()` : `${call} {\n\t$0\n}`
 }
 
@@ -386,4 +388,4 @@ function lintBlock(block, catalog, libraries) {
     return problems
 }
 
-module.exports = { Catalog, DEFAULT_LIBRARIES, blockAt, blocks, includeOffset, splitArgs, paramsOf, paramName, callSnippet, iconSnippet, iconInsertion, expand, callAt, activeParameter, lint }
+module.exports = { Catalog, DEFAULT_LIBRARIES, blockAt, blocks, includeOffset, splitArgs, paramsOf, paramName, callSnippet, iconSnippet, iconInsertion, expand, bestSignature, blankComments, isContainer, callAt, activeParameter, lint }

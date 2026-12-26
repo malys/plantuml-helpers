@@ -2,12 +2,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
-const file = new URL('../vscode/extension.js', import.meta.url)
-const require = createRequire(file)
+const require = createRequire(new URL('../vscode/extension.js', import.meta.url))
 
 class Position { constructor(line, character) { Object.assign(this, { line, character }) } }
 class Range {
@@ -49,7 +49,7 @@ const vscode = {
 function doc(text) {
     const lines = text.split('\n')
     return {
-        languageId: 'plantuml', uri: `file:///${text.length}`, getText: (r) => r ? lines[r.start.line].slice(r.start.character, r.end.character) : text,
+        languageId: 'plantuml', fileName: '/project/a.puml', uri: `file:///${text.length}`, getText: (r) => r ? lines[r.start.line].slice(r.start.character, r.end.character) : text,
         lineAt: (p) => ({ text: lines[p.line ?? p] }),
         offsetAt: (p) => lines.slice(0, p.line).reduce((n, l) => n + l.length + 1, 0) + p.character,
         positionAt(offset) {
@@ -69,14 +69,21 @@ process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude')
 os.homedir = () => home
 const context = { subscriptions: [], extensionPath: fileURLToPath(new URL('../vscode', import.meta.url)), extension: { packageJSON: { version: '1.2.3' } } }
 
+/** require() for the files of the extension, with the fake in place of `vscode`. */
+function load(id) {
+    if (id === 'vscode') return vscode
+    if (!/^\.\/(extension|visual)\.js$/.test(id)) return require(id)
+    const module = {}, source = new URL(`../vscode/${id}`, import.meta.url)
+    new Function('require', 'module', '__dirname', fs.readFileSync(source, 'utf8'))(load, module, context.extensionPath)
+    return module.exports
+}
+
 const built = fs.existsSync(new URL('../vscode/data/catalog.json', import.meta.url))
 test('completion, signature, hover, diagnostics and quick fixes', { skip: !built && 'run the build first' }, async () => {
-    const module = {}
-    new Function('require', 'module', fs.readFileSync(file, 'utf8'))(id => id === 'vscode' ? vscode : require(id), module)
     const text = '@startuml\nContai\nContainer(api, "API", \nPerson(u, "User")\nEC2(vm, "VM", "t3")\n@enduml'
     const document = doc(text)
     documents.push(document)
-    module.exports.activate(context)
+    load('./extension.js').activate(context)
 
     const started = performance.now()
     const items = providers.completion.provideCompletionItems(document, new Position(1, 6))
@@ -123,4 +130,37 @@ test('AI generation installs the skill and passes the request without a shell', 
     await commands['plantumlHelpers.generate']()
     assert.equal(terminal, undefined)
     assert.match(error, /was not created by this extension/)
+})
+
+test('visual editor: renders, and turns actions into minimal text edits', { skip: !built && 'run the build first' }, async () => {
+    const server = http.createServer((_request, response) => response.end('<svg/>'))
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    const text = 'intro\n@startuml\nactor "U" as u\ndatabase "D" as d\n@enduml'
+    const document = doc(text)
+    let receive, edits = [], answers = ['reads']
+    const messages = [], panel = {
+        webview: { postMessage: (m) => messages.push(m), onDidReceiveMessage: (f) => { receive = f; return event() } },
+        onDidDispose() {},
+    }
+    Object.assign(vscode.window, {
+        activeTextEditor: { document, selection: { active: new Position(2, 0) } },
+        createWebviewPanel: () => panel, showInputBox: async () => answers.shift(),
+    })
+    vscode.ViewColumn = {}
+    vscode.WorkspaceEdit = class { replace(_uri, range, value) { edits.push([document.offsetAt(range.start), document.offsetAt(range.end), value]) } }
+    vscode.workspace.applyEdit = async () => true
+    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ render: 'PlantUMLServer', server: `http://127.0.0.1:${server.address().port}` })[key] ?? value })
+    commands['plantumlHelpers.visualEditor']()
+    assert.ok(!panel.webview.html.includes('NONCE'))
+    await receive({ type: 'ready' })
+    assert.deepEqual(messages, [{ svg: '<svg/>' }])
+    await receive({ type: 'connect', from: 'u', to: 'd' })
+    const apply = ([from, to, value]) => text.slice(0, from) + value + text.slice(to)
+    assert.equal(apply(edits[0]), text.replace('@enduml', 'u --> d : reads\n@enduml'))
+    await receive({ type: 'remove', alias: 'd' })
+    assert.equal(apply(edits[1]), text.replace('database "D" as d\n', ''))
+    await receive({ type: 'edit', alias: 'u' }) // cancelled: no answer left
+    await receive({ type: 'constructor' })
+    assert.equal(edits.length, 2)
+    server.close()
 })

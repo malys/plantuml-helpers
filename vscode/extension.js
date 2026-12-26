@@ -4,6 +4,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const core = require('./core.js')
+const openVisualEditor = require('./visual.js')
 
 const SELECTOR = { language: 'plantuml' }
 const KINDS = { p: vscode.CompletionItemKind.Function, f: vscode.CompletionItemKind.Method, c: vscode.CompletionItemKind.Constant }
@@ -174,16 +175,11 @@ async function newDiagram() {
     await editor.insertSnippet(new vscode.SnippetString(pick.body.join('\n')))
 }
 
-async function insertIcon() {
-    const editor = vscode.window.activeTextEditor
-    if (editor?.document.languageId !== 'plantuml' || !contextAt(editor.document, editor.selection.active)) {
-        return vscode.window.showWarningMessage('Place the cursor inside a @startuml ... @enduml diagram first.')
-    }
-    const { document } = editor
-    const icon = await new Promise(resolve => {
+/** Lets the user search an icon. Undefined when cancelled. */
+function pickIcon(document) {
+    return new Promise(resolve => {
         const pick = vscode.window.createQuickPick()
         pick.placeholder = 'Search an icon: s3, load balancer, kafka, user...'
-        pick.matchOnDescription = pick.matchOnDetail = true
         // alwaysShow: the search also finds synonyms, which the filter of the list would hide
         const search = (text) => pick.items = catalog().searchIcons(text, { libraries: libraries(document), limit: 100 })
             .map(i => ({ label: i.name, description: i.lib, detail: i.words.join(' '), alwaysShow: true, icon: i }))
@@ -192,6 +188,15 @@ async function insertIcon() {
         pick.onDidHide(() => { resolve(); pick.dispose() })
         pick.show()
     })
+}
+
+async function insertIcon() {
+    const editor = vscode.window.activeTextEditor
+    if (editor?.document.languageId !== 'plantuml' || !contextAt(editor.document, editor.selection.active)) {
+        return vscode.window.showWarningMessage('Place the cursor inside a @startuml ... @enduml diagram first.')
+    }
+    const { document } = editor
+    const icon = await pickIcon(document)
     if (!icon) return
     const { block, included } = contextAt(document, editor.selection.active)
     const line = document.lineAt(editor.selection.active).text.slice(0, editor.selection.active.character)
@@ -309,6 +314,7 @@ function activate(context) {
         }),
         vscode.commands.registerCommand('plantumlHelpers.newDiagram', newDiagram),
         vscode.commands.registerCommand('plantumlHelpers.insertIcon', insertIcon),
+        vscode.commands.registerCommand('plantumlHelpers.visualEditor', () => openVisualEditor({ catalog: catalog(), libraries, pickIcon, plantumlEnv })),
         vscode.commands.registerCommand('plantumlHelpers.generate', () => generate(context)),
         vscode.commands.registerCommand('plantumlHelpers.installSkill', () => installSkills(context)),
     )

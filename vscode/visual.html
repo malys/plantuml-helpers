@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'nonce-NONCE'">
+<style>
+body { margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column; font-family: var(--vscode-font-family); }
+#bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px; border-bottom: 1px solid var(--vscode-panel-border); }
+button { padding: 4px 10px; border: 0; border-radius: 2px; cursor: pointer; color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 1px; }
+#status { color: var(--vscode-descriptionForeground); font-size: .9em; }
+#error { display: none; padding: 6px; color: var(--vscode-errorForeground); white-space: pre-wrap; }
+#canvas { flex: 1; overflow: auto; background: #fff; }
+#canvas.stale { opacity: .5; }
+#canvas svg { transform-origin: 0 0; }
+[data-pick] { cursor: grab; }
+[data-pick]:hover { filter: drop-shadow(0 0 3px #0078d4); }
+.selected { filter: drop-shadow(0 0 2px #d45500) drop-shadow(0 0 3px #d45500) !important; }
+.target { filter: drop-shadow(0 0 3px #2e8b00) drop-shadow(0 0 4px #2e8b00) !important; }
+#line { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; display: none; }
+</style>
+</head>
+<body>
+<div id="bar" role="toolbar" aria-label="Diagram">
+<button id="add">Add</button>
+<button id="edit" disabled>Edit</button>
+<button id="remove" disabled>Delete</button>
+<button id="undo">Undo</button>
+<button id="out" aria-label="Zoom out">-</button>
+<button id="in" aria-label="Zoom in">+</button>
+<span id="status" role="status"></span>
+</div>
+<div id="error" role="alert"></div>
+<div id="canvas"></div>
+<svg id="line"><line stroke="#2e8b00" stroke-width="2" stroke-dasharray="6 4"/></svg>
+<script nonce="NONCE">
+const vscode = acquireVsCodeApi()
+const $ = (id) => document.getElementById(id)
+const canvas = $('canvas'), line = $('line')
+const HELP = 'Double-click: edit. Drag onto an element: connect. Drag into a group: move.'
+let selected = null, drag = null, zoom = 1
+
+/** Marks what can be picked, from the attributes PlantUML writes (or the ids of versions before them). */
+function mark(svg) {
+    const alias = (name) => name.split('.').pop()
+    const names = {}, count = {}
+    for (const g of svg.querySelectorAll('g.entity, g.cluster, g.participant-head, g[id^="elem_"], g[id^="cluster_"]')) {
+        const name = g.dataset.qualifiedName ?? g.id.replace(/^(elem|cluster)_/, '')
+        names[g.dataset.entityUid ?? g.id] = alias(name)
+        g.dataset.pick = JSON.stringify({ alias: alias(name) })
+        if (g.matches('.cluster, [id^="cluster_"]')) g.dataset.group = '1'
+    }
+    for (const g of svg.querySelectorAll('g.link, g.message')) {
+        const from = names[g.dataset.entity1 ?? g.getAttribute('data-entity-1')], to = names[g.dataset.entity2 ?? g.getAttribute('data-entity-2')]
+        if (!from || !to) continue
+        const key = `${from} ${to}`
+        g.dataset.pick = JSON.stringify({ from, to, index: count[key] = (count[key] ?? -1) + 1 })
+    }
+}
+
+function select(target) {
+    selected = target
+    const key = target && JSON.stringify(target)
+    for (const g of canvas.querySelectorAll('[data-pick]')) g.classList.toggle('selected', g.dataset.pick === key)
+    $('edit').disabled = $('remove').disabled = !target
+    $('status').textContent = !target ? HELP : target.alias ?? `${target.from} to ${target.to}`
+}
+
+const pickAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('#canvas [data-pick]')
+const send = (type, target) => vscode.postMessage({ type, ...target })
+const setZoom = (z) => {
+    zoom = Math.min(4, Math.max(.2, z))
+    const svg = canvas.querySelector('svg')
+    if (svg) svg.style.transform = `scale(${zoom})`
+}
+
+window.addEventListener('message', ({ data }) => {
+    $('error').style.display = data.error ? 'block' : 'none'
+    $('error').textContent = data.error ?? ''
+    canvas.classList.toggle('stale', !!data.error) // keep the last good image while the text is broken
+    if (!data.svg) return
+    const parsed = new DOMParser().parseFromString(data.svg, 'image/svg+xml')
+    if (parsed.documentElement.nodeName !== 'svg') return
+    mark(parsed)
+    canvas.replaceChildren(document.importNode(parsed.documentElement, true))
+    setZoom(zoom)
+    const still = selected && [...canvas.querySelectorAll('[data-pick]')].some(g => g.dataset.pick === JSON.stringify(selected))
+    select(still ? selected : null)
+})
+
+canvas.addEventListener('pointerdown', e => {
+    if (e.button) return
+    const g = pickAt(e.clientX, e.clientY)
+    const target = g ? JSON.parse(g.dataset.pick) : null
+    select(target)
+    if (target) send('reveal', target)
+    if (target?.alias) drag = { alias: target.alias, x: e.clientX, y: e.clientY, on: false }
+})
+window.addEventListener('pointermove', e => {
+    if (!drag) return
+    if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return
+    drag.on = true
+    line.style.display = 'block'
+    const l = line.firstElementChild
+    for (const [k, v] of Object.entries({ x1: drag.x, y1: drag.y, x2: e.clientX, y2: e.clientY })) l.setAttribute(k, v)
+    canvas.querySelectorAll('.target').forEach(g => g.classList.remove('target'))
+    const g = pickAt(e.clientX, e.clientY)
+    const over = g && JSON.parse(g.dataset.pick)
+    if (over?.alias && over.alias !== drag.alias) {
+        g.classList.add('target')
+        $('status').textContent = g.dataset.group ? `Move ${drag.alias} into ${over.alias}` : `Connect ${drag.alias} to ${over.alias}`
+    } else $('status').textContent = g ? '' : `Move ${drag.alias} out of its group`
+})
+window.addEventListener('pointerup', e => {
+    const done = drag
+    drag = null
+    line.style.display = 'none'
+    canvas.querySelectorAll('.target').forEach(g => g.classList.remove('target'))
+    if (!done?.on) return
+    select(selected)
+    const inside = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#canvas')
+    if (!inside) return
+    const g = pickAt(e.clientX, e.clientY)
+    const over = g && JSON.parse(g.dataset.pick)
+    if (!g) send('move', { alias: done.alias })
+    else if (over.alias && over.alias !== done.alias) {
+        if (g.dataset.group) send('move', { alias: done.alias, parent: over.alias })
+        else send('connect', { from: done.alias, to: over.alias })
+    }
+})
+window.addEventListener('pointercancel', () => { drag = null; line.style.display = 'none' })
+canvas.addEventListener('dblclick', () => selected && send('edit', selected))
+canvas.addEventListener('click', e => { if (e.target.closest('a')) e.preventDefault() })
+window.addEventListener('keydown', e => {
+    if (e.key === 'Delete' && selected) send('remove', selected)
+    else if (e.key === 'Enter' && selected && e.target === document.body) send('edit', selected)
+    else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send('undo') }
+    else if (e.key === 'Escape') select(null)
+})
+$('add').onclick = () => {
+    const group = selected?.alias && [...canvas.querySelectorAll('[data-group]')].some(g => JSON.parse(g.dataset.pick).alias === selected.alias)
+    send('add', group ? { parent: selected.alias } : {})
+}
+$('edit').onclick = () => send('edit', selected)
+$('remove').onclick = () => send('remove', selected)
+$('undo').onclick = () => send('undo')
+$('in').onclick = () => setZoom(zoom * 1.2)
+$('out').onclick = () => setZoom(zoom / 1.2)
+select(null)
+send('ready')
+</script>
+</body>
+</html>
