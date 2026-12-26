@@ -1,6 +1,6 @@
 # Plantuml Helpers for productivity
 
-Write C4 and cloud architecture diagrams as code, fast, in VS Code.
+Write C4, cloud architecture and UML diagrams as code, fast, in VS Code.
 
 Everything is generated each week from the official PlantUML documentation and repositories, so it follows the libraries as they evolve.
 
@@ -12,7 +12,7 @@ Download `plantuml-helpers.vsix` from the [latest release](https://github.com/ma
 code --install-extension plantuml-helpers.vsix     # or: codium --install-extension ...
 ```
 
-Run **PlantUML Helpers: New Architecture Diagram**, or type `c4-container` or `cloud-aws` in a `.puml` file. See the [extension documentation](./vscode/README.md).
+Run **PlantUML Helpers: New Diagram**, or type `c4-container`, `cloud-aws` or `sequence` in a `.puml` file. See the [extension documentation](./vscode/README.md).
 
 With Claude Code or Codex, run **Generate or Change Diagram with AI** and describe the diagram: the agent uses the real icons of the PlantUML libraries.
 
