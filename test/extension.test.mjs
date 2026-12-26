@@ -231,3 +231,21 @@ test('Outline: opens a diagram, sends it back to the same place, and asks when i
     assert.equal(state.text, `${address('theirs')}\n\n![diagram](/api/attachments.redirect?id=mine)`)
     assert.deepEqual(errors, [])
 })
+
+test('Keycloak: draws the roles of the chosen clients', { skip: !built && 'run the build first' }, async (t) => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'realm-')), 'realm.json')
+    t.after(() => fs.rmSync(path.dirname(file), { recursive: true }))
+    fs.writeFileSync(file, JSON.stringify({ realm: 'shop', roles: { client: { hr: [{ name: 'boss' }], orders: [{ name: 'read' }] } } }))
+    let opened, error, picks = (items) => items.filter(i => i.label === 'orders')
+    vscode.workspace.openTextDocument = async ({ content }) => doc(opened = content)
+    Object.assign(vscode.window, { showOpenDialog: async () => [{ fsPath: file }], showQuickPick: async (items) => picks(items), showErrorMessage: (m) => { error = m } })
+    await commands['plantumlHelpers.newFromKeycloak']()
+    assert.ok(opened.includes('Client orders') && !opened.includes('Client hr'))
+    opened = undefined
+    picks = () => undefined // cancelled
+    await commands['plantumlHelpers.newFromKeycloak']()
+    assert.deepEqual([opened, error], [undefined, undefined])
+    fs.writeFileSync(file, '{}')
+    await commands['plantumlHelpers.newFromKeycloak']()
+    assert.match(error, /realm\.json: .*not the export/)
+})

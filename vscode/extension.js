@@ -9,6 +9,7 @@ const core = require('./core.js')
 const { run, sourceOf } = require('./cli.js')
 const openVisualEditor = require('./visual.js')
 const { Outline, parseLink } = require('./outline.js')
+const { parseRealm, clientsOf, drawRealm } = require('./keycloak.js')
 
 const SELECTOR = { language: 'plantuml' }
 const KINDS = { p: vscode.CompletionItemKind.Function, f: vscode.CompletionItemKind.Method, c: vscode.CompletionItemKind.Constant }
@@ -505,6 +506,23 @@ async function sendToOutline(context) {
     }
 }
 
+/** Draws the groups and roles of a realm, from the JSON file that Keycloak exports. */
+async function newFromKeycloak() {
+    const file = (await vscode.window.showOpenDialog({ title: 'Export of a Keycloak realm', filters: { JSON: ['json'] } }))?.[0]
+    if (!file) return
+    try {
+        const realm = parseRealm(fs.readFileSync(file.fsPath, 'utf8')), names = clientsOf(realm)
+        const clients = names.length ? (await vscode.window.showQuickPick(names.map(label => ({ label, picked: true })),
+            { canPickMany: true, placeHolder: 'Clients whose roles are shown' }))?.map(c => c.label) : []
+        if (!clients) return
+        const diagram = drawRealm(realm, clients)
+        const document = await vscode.workspace.openTextDocument({ language: 'plantuml', content: await supportsElk() ? core.toggleElk(diagram) : diagram })
+        await vscode.window.showTextDocument(document)
+    } catch (e) {
+        vscode.window.showErrorMessage(`${path.basename(file.fsPath)}: ${e.message}`)
+    }
+}
+
 async function generate(context) {
     const editor = vscode.window.activeTextEditor
     const current = editor?.document.languageId === 'plantuml' && !editor.document.isUntitled ? editor.document : undefined
@@ -568,6 +586,7 @@ function activate(context) {
             if (e.affectsConfiguration('plantumlHelpers')) vscode.workspace.textDocuments.forEach(later)
         }),
         vscode.commands.registerCommand('plantumlHelpers.newDiagram', newDiagram),
+        vscode.commands.registerCommand('plantumlHelpers.newFromKeycloak', newFromKeycloak),
         vscode.commands.registerCommand('plantumlHelpers.insertIcon', insertIcon),
         vscode.commands.registerCommand('plantumlHelpers.visualEditor', () => openVisualEditor({ catalog: catalog(), libraries, pickIcon, plantumlEnv })),
         vscode.commands.registerCommand('plantumlHelpers.toggleElk', () => toggleElk(context)),

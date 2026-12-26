@@ -20,6 +20,12 @@ Run **PlantUML Helpers: New Diagram** from the command palette and pick a templa
 
 All of them share one modern style. The examples of the PlantUML guide are available too: type `puml`, `pgan`, `pmin`...
 
+### From a Keycloak realm
+
+**New Diagram from Keycloak** draws who can do what: groups, their roles, and the roles these contain. It reads the file you get from the Keycloak console, in *Realm settings > Action > Partial export*, with "Include groups and roles" and "Include clients". No password, and no connection to your server.
+
+You choose the clients to show; the clients and roles Keycloak creates by itself are left out. Roles with the same links share one box. Roles given directly to a user are not in that export, so they are not in the diagram. After a change in Keycloak, export again and make a new diagram.
+
 ## Get a clean layout
 
 Three commands, also in the right-click menu:

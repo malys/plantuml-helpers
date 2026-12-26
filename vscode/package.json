@@ -24,7 +24,8 @@
     "architecture",
     "icons",
     "ai",
-    "outline"
+    "outline",
+    "keycloak"
   ],
   "main": "./extension.js",
   "extensionPack": [
@@ -60,6 +61,11 @@
       {
         "command": "plantumlHelpers.newDiagram",
         "title": "New Diagram",
+        "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.newFromKeycloak",
+        "title": "New Diagram from Keycloak",
         "category": "PlantUML Helpers"
       },
       {
