@@ -8,6 +8,7 @@ const { execFile } = require('child_process')
 const core = require('./core.js')
 const { run, sourceOf } = require('./cli.js')
 const openVisualEditor = require('./visual.js')
+const { Outline, parseLink } = require('./outline.js')
 
 const SELECTOR = { language: 'plantuml' }
 const KINDS = { p: vscode.CompletionItemKind.Function, f: vscode.CompletionItemKind.Method, c: vscode.CompletionItemKind.Constant }
@@ -332,24 +333,43 @@ async function cleanLayout() {
     if (after !== undefined && after === before) vscode.window.showInformationMessage('No manual placement in this diagram.')
 }
 
-/** Writes the diagram under the cursor as a PNG, which carries its own code. */
-async function exportPng() {
+/** The diagram under the cursor, or undefined after a warning. */
+function currentDiagram() {
     const editor = vscode.window.activeTextEditor
     const block = editor?.document.languageId === 'plantuml' && core.blockAt(editor.document.getText(), editor.document.offsetAt(editor.selection.active))
-    if (!block) return vscode.window.showWarningMessage('Place the cursor inside a @startuml ... @enduml diagram first.')
-    const { fileName } = editor.document
+    if (block) return { document: editor.document, block }
+    vscode.window.showWarningMessage('Place the cursor inside a @startuml ... @enduml diagram first.')
+}
+
+const withProgress = (title, task) => vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, task)
+
+/** Draws a diagram as a PNG, or throws. */
+async function drawPng(document, block) {
+    // PlantUML silently cuts images above 4096 pixels by default
+    const env = { PLANTUML_LIMIT_SIZE: '16384', ...process.env, ...plantumlEnv() }
+    const result = await run(document.fileName, block.text, 'png', env)
+    if (!result?.image) throw new Error(result?.error ?? 'no PlantUML found. Install Java, or set "plantuml.server".')
+    return result.image
+}
+
+/** Writes the diagram under the cursor as a PNG, which carries its own code. */
+async function exportPng() {
+    const { document, block } = currentDiagram() ?? {}
+    if (!block) return
+    const { fileName } = document
     const target = await vscode.window.showSaveDialog({
         title: 'Export the diagram as PNG', filters: { PNG: ['png'] },
         defaultUri: vscode.Uri.file(path.join(path.dirname(path.resolve(fileName)), `${path.parse(fileName).name}.png`)),
     })
     if (!target) return
-    // PlantUML silently cuts images above 4096 pixels by default
-    const env = { PLANTUML_LIMIT_SIZE: '16384', ...process.env, ...plantumlEnv() }
-    const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Exporting the diagram...' },
-        () => run(fileName, block.text, 'png', env))
-    if (!result?.image) return vscode.window.showErrorMessage(`Diagram not exported: ${result?.error ?? 'no PlantUML found. Install Java, or set "plantuml.server".'}`)
-    try { fs.writeFileSync(target.fsPath, result.image) } catch (e) { return vscode.window.showErrorMessage(`Diagram not exported: ${e.message}`) }
-    if (!sourceOf(result.image)) return vscode.window.showWarningMessage('Diagram exported, but this PlantUML does not put the code in the image: keep the .puml file.')
+    let image
+    try {
+        image = await withProgress('Exporting the diagram...', () => drawPng(document, block))
+        fs.writeFileSync(target.fsPath, image)
+    } catch (e) {
+        return vscode.window.showErrorMessage(`Diagram not exported: ${e.message}`)
+    }
+    if (!sourceOf(image)) return vscode.window.showWarningMessage('Diagram exported, but this PlantUML does not put the code in the image: keep the .puml file.')
     const show = 'Show in Folder'
     const answer = await vscode.window.showInformationMessage('Diagram exported. The image contains its code: whoever downloads it can read and edit the diagram.', show)
     if (answer === show) await vscode.commands.executeCommand('revealFileInOS', target)
@@ -364,9 +384,125 @@ async function openPng(uri) {
     if (!content) {
         return vscode.window.showWarningMessage(`${path.basename(file.fsPath)} has no PlantUML code. A screenshot or a resized image loses it: download the original image from the wiki.`)
     }
-    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'plantuml', content: `${content}\n` }))
+    await openCode(content)
+}
+
+/** Opens code as a new document, and returns it. */
+async function openCode(content) {
+    const document = await vscode.workspace.openTextDocument({ language: 'plantuml', content: `${content}\n` })
+    await vscode.window.showTextDocument(document)
     const local = [...core.blankComments(content).matchAll(/^[ \t]*!include(?:_once|_many)?[ \t]+(?!<|https?:)(.+?)[ \t]*$/gm)].map(m => m[1])
     if (local.length) vscode.window.showWarningMessage(`This diagram also needs ${local.join(', ')}: save it next to these files.`)
+    return document
+}
+
+// Where a diagram lives in Outline: { origin, id, attachment }. Names such as "Untitled-1" come back, so these documents are not saved
+const untitled = new WeakMap()
+/** Undefined for an unnamed diagram among others in a file: its position changes, and the wrong image would be replaced. */
+function placeKey(document, block) {
+    const name = block.text.match(/^[ \t]*@start\w+[ \t]+(\S.*)/)?.[1].trim()
+    return core.blocks(document.getText()).length === 1 ? document.uri.toString() : name && `${document.uri}#${name}`
+}
+function placeOf(context, document, block) {
+    const key = placeKey(document, block)
+    if (!key) return
+    if (!document.isUntitled) return context.globalState.get(`outline:${key}`)
+    return untitled.get(document)?.key === key ? untitled.get(document).place : undefined
+}
+function rememberPlace(context, document, block, place) {
+    const key = placeKey(document, block)
+    if (key && document.isUntitled) untitled.set(document, { key, place })
+    else if (key) return context.globalState.update(`outline:${key}`, place)
+}
+
+/** Runs `task` with the API key of this Outline, asked once and kept by VS Code in the keychain. Undefined when cancelled. */
+async function withOutline(context, origin, title, task) {
+    const secret = `outline:${origin}`
+    for (let refused = false; ; refused = true) {
+        let key = refused ? undefined : await context.secrets.get(secret)
+        if (!key) {
+            key = (await vscode.window.showInputBox({
+                title: `API key for ${origin}`, password: true, ignoreFocusOut: true,
+                prompt: `${refused ? 'Outline refused this key. ' : ''}Create one in Outline, in the API section of the settings. It is kept in the keychain of your system.`,
+            }))?.trim()
+            if (!key) return
+        }
+        try {
+            const result = await withProgress(title, () => task(new Outline(origin, key)))
+            await context.secrets.store(secret, key)
+            return result
+        } catch (e) {
+            if (e.status !== 401) throw e
+            await context.secrets.delete(secret)
+        }
+    }
+}
+
+async function askDocument() {
+    const link = await vscode.window.showInputBox({
+        title: 'Link of the Outline document', placeHolder: 'https://wiki.example.com/doc/architecture-Ab12Cd34Ef', ignoreFocusOut: true,
+        validateInput: (value) => !value || parseLink(value) ? undefined : 'Open the document in Outline and copy its address: https://.../doc/...',
+    })
+    return link && parseLink(link)
+}
+
+const diagramItems = (diagrams) => diagrams.map(d => ({
+    label: d.label || d.code.match(/^[ \t]*title[ \t]+(.+)/m)?.[1] || 'Diagram',
+    detail: d.code.split('\n').slice(1).map(l => l.trim()).filter(l => l && !/^[!'<]/.test(l)).slice(0, 3).join(' | '), diagram: d,
+}))
+
+async function openFromOutline(context) {
+    try {
+        const place = await askDocument()
+        const found = place && await withOutline(context, place.origin, 'Reading the document...', o => o.diagrams(place.id))
+        if (!found) return
+        const { diagrams, unreadable } = found
+        if (!diagrams.length) {
+            return vscode.window.showWarningMessage(unreadable ? `${unreadable} image(s) of this document could not be read. Check the permissions of the API key.`
+                : 'No image of this document contains PlantUML code. A screenshot or a converted image loses it.')
+        }
+        const pick = diagrams.length === 1 ? { diagram: diagrams[0] } : await vscode.window.showQuickPick(diagramItems(diagrams), { placeHolder: 'Diagram to open' })
+        if (!pick) return
+        const document = await openCode(pick.diagram.code)
+        await rememberPlace(context, document, core.blocks(document.getText())[0], { ...place, attachment: pick.diagram.attachment })
+    } catch (e) {
+        vscode.window.showErrorMessage(`Outline: ${e.message}`)
+    }
+}
+
+/** Replaces the image the diagram comes from. Otherwise asks for the document, then for the image. */
+async function sendToOutline(context) {
+    const { document, block } = currentDiagram() ?? {}
+    if (!block) return
+    try {
+        const image = await withProgress('Drawing the diagram...', () => drawPng(document, block))
+        if (!sourceOf(image)) throw new Error('nothing was sent, because this PlantUML does not put the code in the image.')
+        const name = (document.isUntitled ? '' : path.parse(document.fileName).name).replace(/[^\p{L}\p{N} _-]/gu, ' ').trim() || 'diagram'
+        const send = ({ origin, id, attachment }) => withOutline(context, origin, 'Sending to Outline...',
+            async o => await o.send(id, name, image, attachment) ?? { moved: true })
+        let place = placeOf(context, document, block)
+        let sent = place && await send(place)
+        if (place && !sent) return
+        if (sent?.moved) vscode.window.showWarningMessage('This image was replaced or removed in Outline since you opened it. Choose where to send yours.')
+        if (!sent || sent.moved) {
+            place = sent ? place : await askDocument()
+            const found = place && await withOutline(context, place.origin, 'Reading the document...', o => o.diagrams(place.id))
+            if (!found) return
+            const pick = await vscode.window.showQuickPick([{ label: '$(add) Add at the end of the document' }, ...diagramItems(found.diagrams)],
+                { placeHolder: `Add to "${found.document.title}", or replace one of its diagrams`, ignoreFocusOut: true })
+            if (!pick) return
+            place = { ...place, attachment: pick.diagram?.attachment }
+            sent = await send(place)
+            if (!sent) return
+            if (sent.moved) throw new Error('nothing was sent, because the document is being changed. Try again.')
+        }
+        await rememberPlace(context, document, block, { ...place, attachment: sent.attachment })
+        const open = 'Open'
+        const answer = await vscode.window.showInformationMessage(`Diagram sent to "${sent.document.title}".`, open)
+        if (answer === open) await vscode.env.openExternal(vscode.Uri.parse(`${place.origin}/doc/${place.id}`))
+    } catch (e) {
+        vscode.window.showErrorMessage(`Outline: ${e.message}`)
+    }
 }
 
 async function generate(context) {
@@ -440,6 +576,8 @@ function activate(context) {
         vscode.commands.registerCommand('plantumlHelpers.installPlantuml', () => installPlantuml(context)),
         vscode.commands.registerCommand('plantumlHelpers.exportPng', exportPng),
         vscode.commands.registerCommand('plantumlHelpers.openPng', openPng),
+        vscode.commands.registerCommand('plantumlHelpers.openFromOutline', () => openFromOutline(context)),
+        vscode.commands.registerCommand('plantumlHelpers.sendToOutline', () => sendToOutline(context)),
         vscode.commands.registerCommand('plantumlHelpers.generate', () => generate(context)),
         vscode.commands.registerCommand('plantumlHelpers.installSkill', () => installSkills(context)),
     )

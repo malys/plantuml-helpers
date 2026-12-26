@@ -23,7 +23,8 @@
     "c4",
     "architecture",
     "icons",
-    "ai"
+    "ai",
+    "outline"
   ],
   "main": "./extension.js",
   "extensionPack": [
@@ -111,6 +112,16 @@
         "command": "plantumlHelpers.openPng",
         "title": "Open the Code of a PNG",
         "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.openFromOutline",
+        "title": "Open a Diagram from Outline",
+        "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.sendToOutline",
+        "title": "Send to Outline",
+        "category": "PlantUML Helpers"
       }
     ],
     "configuration": {
@@ -180,6 +191,11 @@
           "command": "plantumlHelpers.exportPng",
           "when": "editorLangId == plantuml",
           "group": "plantuml_share@1"
+        },
+        {
+          "command": "plantumlHelpers.sendToOutline",
+          "when": "editorLangId == plantuml",
+          "group": "plantuml_share@2"
         }
       ],
       "editor/title": [

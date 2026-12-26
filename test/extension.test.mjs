@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { fakeOutline, png } from './fixtures/outline.mjs'
 const require = createRequire(new URL('../vscode/extension.js', import.meta.url))
 
 class Position { constructor(line, character) { Object.assign(this, { line, character }) } }
@@ -192,4 +193,41 @@ test('visual editor: renders, and turns actions into minimal text edits', { skip
     await receive({ type: 'constructor' })
     assert.equal(edits.length, 2)
     server.close()
+})
+
+test('Outline: opens a diagram, sends it back to the same place, and asks when it moved', { skip: !built && 'run the build first' }, async (t) => {
+    const code = '@startuml\nclass A\n@enduml', address = (id) => `![x](/api/attachments.redirect?id=${id})`
+    const state = await fakeOutline(t, { text: address('old'), files: { old: png(code) } })
+    const plantuml = http.createServer((_request, response) => response.end(png(code)))
+    await new Promise(resolve => plantuml.listen(0, '127.0.0.1', resolve))
+    t.after(() => plantuml.close())
+    const secrets = new Map(), errors = [], warnings = [], infos = []
+    const answers = [`${state.origin}/doc/d`, 'bad', 'good']
+    context.secrets = { get: async (k) => secrets.get(k), store: async (k, v) => { secrets.set(k, v) }, delete: async (k) => { secrets.delete(k) } }
+    vscode.ProgressLocation = {}
+    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ render: 'PlantUMLServer', server: `http://127.0.0.1:${plantuml.address().port}` })[key] ?? value })
+    vscode.workspace.openTextDocument = async ({ content }) => Object.assign(doc(content), { isUntitled: true })
+    Object.assign(vscode.window, {
+        withProgress: (_options, task) => task(), showInputBox: async () => answers.shift(), showQuickPick: async (items) => items[0],
+        showTextDocument: async (document) => { vscode.window.activeTextEditor = { document, selection: { active: new Position(1, 0) } } },
+        showErrorMessage: async (m) => { errors.push(m) }, showWarningMessage: async (m) => { warnings.push(m) }, showInformationMessage: async (m) => { infos.push(m) },
+    })
+    await commands['plantumlHelpers.openFromOutline']()
+    assert.deepEqual([errors, answers], [[], []])
+    assert.deepEqual([...secrets.values()], ['good'])
+    assert.equal(vscode.window.activeTextEditor.document.getText(), `${code}\n`)
+
+    for (const id of ['first', 'second']) {
+        state.next = id
+        await commands['plantumlHelpers.sendToOutline']()
+        assert.equal(state.text, address(id))
+    }
+    assert.equal(infos.at(-1), 'Diagram sent to "Doc".')
+
+    state.text = address('theirs')
+    state.next = 'mine'
+    await commands['plantumlHelpers.sendToOutline']() // the fake user adds it at the end
+    assert.match(warnings[0], /replaced or removed/)
+    assert.equal(state.text, `${address('theirs')}\n\n![diagram](/api/attachments.redirect?id=mine)`)
+    assert.deepEqual(errors, [])
 })

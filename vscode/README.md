@@ -35,6 +35,17 @@ ELK needs a recent PlantUML and Java 17 or later; the PlantUML bundled with the 
 
 Download the original image from the wiki: a screenshot, a thumbnail or a converted image has lost the code. Whoever can download the image can read the code, comments included. Files added with a local `!include` are not opened with it: the command tells you which ones the diagram needs.
 
+### Outline
+
+With an [Outline](https://www.getoutline.com) wiki, version 1.7 or later, no file goes through your hands:
+
+* **Open a Diagram from Outline**: paste the link of a document and choose the diagram. Its code opens, ready to edit.
+* **Send to Outline** (right-click in the diagram) draws the image and replaces the one in the document. For a new diagram, choose the document; the image is added at the end. The next times, it goes straight to the same place.
+
+The first time, you are asked for an API key, created in the settings of Outline and kept in the keychain of your system. To give it only the rights it needs, use these scopes: `/api/documents.info /api/documents.update /api/attachments.create /api/attachments.redirect`.
+
+If someone replaced the image in the meantime, nothing is overwritten: you choose what to do. The rest of the document is not touched, except that a comment placed on the image, or in the same paragraph, can be detached from it. Diagrams made with draw.io are never changed.
+
 ## Edit visually
 
 **PlantUML Helpers: Open Visual Editor** (icon at the top right of a `.puml` file) shows the diagram as PlantUML really draws it, and you edit on it:
