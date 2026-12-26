@@ -237,6 +237,7 @@ test('Keycloak: draws the roles of the chosen clients', { skip: !built && 'run t
     t.after(() => fs.rmSync(path.dirname(file), { recursive: true }))
     fs.writeFileSync(file, JSON.stringify({ realm: 'shop', roles: { client: { hr: [{ name: 'boss' }], orders: [{ name: 'read' }] } } }))
     let opened, error, picks = (items) => items.filter(i => i.label === 'orders')
+    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ render: 'PlantUMLServer', server: 'http://127.0.0.1:1' })[key] ?? value }) // no ELK
     vscode.workspace.openTextDocument = async ({ content }) => doc(opened = content)
     Object.assign(vscode.window, { showOpenDialog: async () => [{ fsPath: file }], showQuickPick: async (items) => picks(items), showErrorMessage: (m) => { error = m } })
     await commands['plantumlHelpers.newFromKeycloak']()
