@@ -4,6 +4,7 @@
 import "zx/globals";
 import {
   cleanFolders,
+  BASE_FOLDER,
   OUTPUT_FOLDER,
   FASTKEYS_FOLDER,
 } from "./libs/folders.mjs";
@@ -13,6 +14,7 @@ import stdlibGenerator from "./libs/step_stdlib.mjs";
 import tmorinGenerator from "./libs/step_stdlib_tmorin.mjs";
 import pdfGenerator from "./libs/step_officialpdf.mjs";
 import themesGenerator from "./libs/step_theme.mjs";
+import { assertCatalog } from "./libs/catalog.mjs";
 
 $.verbose = false;
 $.noquote = async (...args) => {
@@ -29,13 +31,14 @@ cleanFolders();
 let snippetsCommon = {};
 let alternatives={"std":{},"tmorin":{}}
 let snip3=0
+const catalog = {};
 
 console.log(
   LOG_CONCLUSION(
     `==================================== STDLIB ====================================`
   )
 );
-await stdlibGenerator(alternatives.std);
+await stdlibGenerator(alternatives.std, catalog);
 let snip1 = Object.keys(alternatives.std).length;
 console.log(LOG_CONCLUSION(`Snippets generated: ${snip1}`));
 
@@ -53,9 +56,7 @@ console.log(
     `==================================== THEME ====================================`
   )
 );
-await themesGenerator(snippetsCommon);
-let snip2 = Object.keys(snippetsCommon).length;
-console.log(LOG_CONCLUSION(`Snippets generated: ${snip2 - snip1}`));
+catalog.themes = await themesGenerator();
 
 console.log(
   LOG_CONCLUSION(
@@ -64,21 +65,22 @@ console.log(
 );
 await pdfGenerator(snippetsCommon);
 snip3 = Object.keys(snippetsCommon).length;
-console.log(LOG_CONCLUSION(`Snippets generated: ${snip3 - snip2}`));
-console.log(LOG_CONCLUSION(`Total Snippets generated: ${snip3}`));
+console.log(LOG_CONCLUSION(`Snippets generated: ${snip3}`));
+
+// Data of the VS Code extension
+assertCatalog(catalog);
+const DATA_FOLDER = path.join(BASE_FOLDER, "vscode", "data");
+fs.mkdirSync(DATA_FOLDER, { recursive: true });
+fs.writeFileSync(path.join(DATA_FOLDER, "catalog.json"), JSON.stringify(catalog));
+fs.writeFileSync(path.join(DATA_FOLDER, "guide.json"), JSON.stringify(snippetsCommon));
 
 //Export each alternatives
 for (let a of Object.keys(alternatives)) {
   //VSCode snippets
   //Sorting snippets
-  let snippets = {...snippetsCommon,...alternatives[a]}
-  let total=snippets.length
-  Object.keys(snippets)
-    .sort()
-    .reduce((obj, key) => {
-      obj[key] = snippets[key];
-      return obj;
-    }, {});
+  const all = {...snippetsCommon,...alternatives[a]}
+  const snippets = Object.fromEntries(Object.keys(all).sort().map((key) => [key, all[key]]));
+  const total = Object.keys(snippets).length;
   fs.writeFileSync(
     path.join(OUTPUT_FOLDER, "..", `plantuml-${a}.code-snippets`),
     JSON.stringify(snippets, null, 2)
@@ -99,7 +101,8 @@ for (let a of Object.keys(alternatives)) {
       .join("\n"),
     { flag: "a" }
   );
-  if (total < 11000) {
+  // tmorin alone was at 11 673 when this check started to work: leave room for upstream cleanups
+  if (total < 5000) {
     console.log(
       LOG_FAIL("Something went wrong. Not enough snippets generated.")
     );

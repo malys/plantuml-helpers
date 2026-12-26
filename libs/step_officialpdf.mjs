@@ -11,7 +11,7 @@ async function pdfGenerator(snippets) {
     const FILE = 'PlantUML_Language_Reference_Guide_en.pdf'
     let buffer
     if (process.env.PLANTUML_GUIDE_PATH && fs.existsSync(path.join(process.env.PLANTUML_GUIDE_PATH, FILE))) {
-        buffer = path.join(process.env.PLANTUML_GUIDE_PATH, FILE)
+        buffer = fs.readFileSync(path.join(process.env.PLANTUML_GUIDE_PATH, FILE))
     } else {
         const response = await fetch(`https://pdf.plantuml.net/${FILE}`);
         buffer = await response.arrayBuffer();

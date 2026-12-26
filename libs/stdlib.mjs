@@ -2,11 +2,12 @@ import 'zx/globals'
 import { regexpProcess, fromExamples, fromCode } from './processor.mjs'
 import { OUTPUT_FOLDER, FASTKEYS_FOLDER, BASE_FOLDER } from './folders.mjs'
 import { LOG_COMPLETION } from './logs.mjs'
+import { linkOf } from './catalog.mjs'
 
 const REGEX_README = /(?:(?:#{2,}\s)(?<title>(?:[^\n\[\(]+)))(?:[^#]*?)(?<body>(?:@start(?<type>[a-z]+))[^@]*?(?:@end[a-z]+))/g
 
 //const REGEX_DEFINE = /^\!(define|procedure)\s?([a-z]+)?\s?([^_\$][^(\$\W]{3,})\(/mg
-const REGEX_CODE = /^\!(?:define|definelong|procedure)\s(?<body>(?<prefix>[^\(\s]+)(?:\((?<params>(?:[^\)]+))\))?)[^\n]*/gm;
+const REGEX_CODE = /^\s*!(?:unquoted\s+|final\s+)*(?:define|definelong|procedure)\s+(?<body>(?<prefix>[^\(\s$]+)(?:\((?<params>(?:[^\)]+))\))?)[^\n]*/gm;
 const REGEX_THEME = /(theme)\s?([a-z]+)?\s?([^_\$][^(\$\W]{3,})\(/mg
 
 /**
@@ -22,10 +23,13 @@ const REGEX_THEME = /(theme)\s?([a-z]+)?\s?([^_\$][^(\$\W]{3,})\(/mg
  * 7. Remove repository
  * 8. Go back to base folder
  */
-async function stdlibGenerator(snippets,LIB_NAME,REPOSITORY,README,GIT_ROOT_FOLDER,FILTER="*",REPLACE={from:"",to:""},REGX_CODE=REGEX_CODE) {
+async function stdlibGenerator(snippets,LIB_NAME,REPOSITORY,README,GIT_ROOT_FOLDER,FILTER="*",REPLACE={from:"",to:""},REGX_CODE=REGEX_CODE,afterClone=()=>{}) {
     cd(OUTPUT_FOLDER)
     await $.noquote`rm -rf ${LIB_NAME} || true `
-    await $.noquote`git clone --depth 1 ${REPOSITORY} ${LIB_NAME}`
+    // Blobless + sparse: these repositories hold hundreds of MB of images we never read
+    await $`git clone --depth 1 --filter=blob:none --sparse ${REPOSITORY} ${LIB_NAME}`
+    await $`git -C ${LIB_NAME} sparse-checkout set --no-cone '*.puml' '*.md'`
+    await afterClone()
 
     //readme parsing for snippets
     let result = regexpProcess(REGEX_README, fs.readFileSync(README, 'utf8')
@@ -37,8 +41,12 @@ async function stdlibGenerator(snippets,LIB_NAME,REPOSITORY,README,GIT_ROOT_FOLD
     //tree parsing for autocompletion
     const folders = await glob(`${GIT_ROOT_FOLDER}/*`, { onlyDirectories: true })
     for (const folder of folders) {
-        let puml = await glob([`${folder}/**/${FILTER}.puml`])
-        puml = puml.filter(f => f.indexOf(`${folder}`) > -1 && f.indexOf('LARGE') === -1)
+        // Alias libraries (gcp, awslib, ...) hold no file: list the ones of the library they link to
+        const name = path.basename(folder)
+        const target = linkOf(folder) ?? name
+        const source = path.posix.join(path.posix.dirname(folder), target)
+        let puml = await glob([`${source}/**/${FILTER}.puml`])
+        puml = puml.filter(f => f.indexOf('LARGE') === -1 && f.indexOf('_examples_') === -1)
         let result = []
         let define = []
         let theme = []
@@ -53,7 +61,7 @@ async function stdlibGenerator(snippets,LIB_NAME,REPOSITORY,README,GIT_ROOT_FOLD
         }
 
         //Components
-        result.push(puml.filter(f => f.indexOf('theme') === -1).map(p => p.replace(`${GIT_ROOT_FOLDER}/`, 'include <').replace('.puml', '>')))
+        result.push(puml.filter(f => f.indexOf('theme') === -1).map(p => p.replace(`${source}/`, `include <${name}/`).replace('.puml', '>')))
         result.push(define.flat())
 
         //Theme
@@ -63,7 +71,6 @@ async function stdlibGenerator(snippets,LIB_NAME,REPOSITORY,README,GIT_ROOT_FOLD
         //Overall
         result = [...new Set(result.flat())].filter(f => f !== undefined && f.toUpperCase() !== f)
 
-        let name=path.basename(folder.replace(GIT_ROOT_FOLDER,""))
         console.log(LOG_COMPLETION(`Autocompletion from ${name}: ${result.length}`));
         // Export autocompletion files
         fs.writeFileSync(path.join(`plantuml-${LIB_NAME}-${name}.complete`), result.map(m => m.replace(REPLACE.from,REPLACE.to).trim()).join("\n"))

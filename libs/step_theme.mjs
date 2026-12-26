@@ -18,6 +18,7 @@ async function themesGenerator() {
     fs.writeFileSync(path.join(`plantuml-themes.complete`), themes.map(m => m.trim()).join("\n"))
     await $.noquote`rm -rf puml-themes || true`
     cd(BASE_FOLDER)
+    return themes.map(t => t.replace('theme ', ''))
 }
 
 export default themesGenerator;

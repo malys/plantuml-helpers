@@ -1,9 +1,57 @@
 # Plantuml Helpers for productivity
 
-Tooling to generate autocompletion for VSCode "complete from files"  and snippets from public plantuml documentation.
+Write C4 and cloud architecture diagrams as code, fast, in VS Code.
 
-The main idea behind this project is too autogenerate autocompletion and snippets files from always updated official documentation or repositories.
-It's not perfect but it's  a real help.
+Everything is generated each week from the official PlantUML documentation and repositories, so it follows the libraries as they evolve.
+
+## VS Code extension (recommended)
+
+Download `plantuml-helpers.vsix` from the [latest release](https://github.com/malys/plantuml-helpers/releases/tag/weekly), then:
+
+```bash
+code --install-extension plantuml-helpers.vsix     # or: codium --install-extension ...
+```
+
+Run **PlantUML Helpers: New Architecture Diagram**, or type `c4-container` or `cloud-aws` in a `.puml` file. See the [extension documentation](./vscode/README.md).
+
+## Diagrams as code in CI
+
+Render the diagrams of your repository on each push, with a pinned PlantUML version:
+
+```yaml
+name: Diagrams
+on:
+  push:
+    paths: ["docs/**.puml"]
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # -failfast2 stops the build when a diagram has a syntax error
+      - run: docker run --rm -u "$(id -u)" -v "$PWD:/data" plantuml/plantuml:PLANTUML_VERSION -failfast2 -tsvg "docs/**.puml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diagrams
+          path: docs/**/*.svg
+```
+
+## Build
+
+```bash
+npm ci
+npm run build   # downloads the sources, writes release/ and vscode/data/
+npm test
+cd vscode && npx @vscode/vsce package
+```
+
+GitHub disables scheduled workflows after 60 days without activity. The build now re-arms itself, but once disabled it must be enabled by hand: `gh workflow enable Build`.
+
+---
+
+# Without the extension
+
+The release also has `vscode-helpers.zip`, with the snippets and the files for "complete from file".
 
 ## Installation
 
@@ -50,7 +98,7 @@ rm @(file)
       ],
       "files": [ //List of autocompletions
         "${workspaceFolder}${pathSeparator}.vscode${pathSeparator}plantuml-helpers${pathSeparator}plantuml-plantuml-stdlib-C4.complete",
-        "${workspaceFolder}${pathSeparator}.vscode${pathSeparator}plantuml-helpers${pathSeparator}plantuml-plantuml-stdlib-themes.complete",
+        "${workspaceFolder}${pathSeparator}.vscode${pathSeparator}plantuml-helpers${pathSeparator}plantuml-themes.complete",
         "${workspaceFolder}${pathSeparator}.vscode${pathSeparator}plantuml-helpers${pathSeparator}plantuml-plantuml-stdlib-awslib14.complete",
         "${workspaceFolder}${pathSeparator}.vscode${pathSeparator}plantuml-helpers${pathSeparator}plantuml-plantuml-stdlib-gcp.complete",
         "${workspaceFolder}${pathSeparator}.vscode${pathSeparator}plantuml-helpers${pathSeparator}plantuml-plantuml-stdlib-tupadr3.complete",

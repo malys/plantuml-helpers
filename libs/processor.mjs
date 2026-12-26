@@ -1,6 +1,10 @@
 import { LOG_SNIPPETS } from "./logs.mjs"
 
 export const SEP = '>'
+
+/** Escape text so VS Code does not read `$name`, `}` or `\\` as snippet syntax. */
+export const escapeSnippet = (text) => text.replace(/[\\$}]/g, '\\$&')
+
 /**
  * Clean string replacing space and _ by -
  * @param {*} name 
@@ -116,7 +120,7 @@ export function fromExamples(puml) {
     return {
         "title": title,
         "prefix": `p${puml.type}${SEP}${prefix}`,
-        "body": puml.body.split('\n'),
+        "body": escapeSnippet(puml.body).split('\n'),
         "description": title.replace(/[_>]/g, ' ')
     }
 }
@@ -130,11 +134,11 @@ export function fromExamples(puml) {
 export function fromCode(puml) {
     let title = puml.prefix
     let parameters = ''
-    if (puml.params) parameters = '(' + puml.params.split(',').map((m, i) => `\$\{${i}:${m.trim()}\}`).join(',') + ')'
+    if (puml.params) parameters = '(' + puml.params.split(',').map((m, i) => `\${${i + 1}:${escapeSnippet(m.trim())}}`).join(',') + ')'
     return {
         "title": title,
         "prefix": puml.prefix,
-        "body": puml.prefix + parameters,
+        "body": escapeSnippet(puml.prefix) + parameters,
         "description": puml.body
     }
 }

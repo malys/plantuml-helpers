@@ -1,0 +1,96 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+import { expand } from './helpers.mjs'
+const require = createRequire(import.meta.url)
+const core = require('../vscode/core.js')
+
+const element = '$alias, $label, $techn="", $descr="", $sprite="", $tags=""'
+const aws = () => ({ AWSCommon: { m: [['AWS_COLOR', 'c', '']] }, 'Compute/EC2': { m: [['EC2', 'p', 'e_alias, e_label, e_techn'], ['EC2', 'p', 'e_alias, e_label, e_techn, e_descr']] } })
+const catalog = new core.Catalog({
+    links: { awslib: 'awslib14' },
+    libs: {
+        C4: { files: {
+            C4: { m: [['Rel', 'p', '$from, $to, $label, $techn=""'], ['SHOW_LEGEND', 'p', '']] },
+            C4_Context: { d: ['C4/C4'], m: [['Person', 'p', '$alias, $label, $descr=""'], ['System_Boundary', 'p', '$alias, $label, $tags=""']] },
+            C4_Container: { d: ['C4/C4_Context'], m: [['Container', 'p', element]] },
+        } },
+        awslib14: { files: aws() },
+        awslib20: { files: aws() },
+    },
+})
+const diagram = (...lines) => ['@startuml', ...lines, '@enduml'].join('\n')
+const codes = (...lines) => core.lint(diagram(...lines), catalog).map(p => p.code)
+const macro = (name, text = '') => catalog.find(name, catalog.included(text))
+
+test('includes are transitive, aliased, and recognised in remote copies', () => {
+    assert.ok(catalog.included('!include <C4/C4_Container>').keys.has('C4/C4'))
+    assert.ok(catalog.included('!include <awslib/Compute/EC2.puml>').keys.has('awslib14/Compute/EC2'))
+    const remote = catalog.included('!include https://example.com/master/C4_Container.puml')
+    assert.ok(remote.keys.has('C4/C4_Context') && !remote.opaque)
+    assert.ok(catalog.included('!include ../common.puml').opaque)
+    assert.equal(catalog.included("' !include <C4/C4>").keys.size, 0)
+})
+
+test('only what is missing gets included, common file first', () => {
+    const none = catalog.included('')
+    assert.deepEqual(catalog.missing('awslib14/Compute/EC2', none), ['awslib14/AWSCommon', 'awslib14/Compute/EC2'])
+    assert.deepEqual(catalog.missing('C4/C4_Context', catalog.included('!include <C4/C4_Container>')), [])
+})
+
+test('the library version of the diagram wins', () => {
+    assert.equal(macro('EC2').lib, 'awslib14')
+    assert.equal(macro('EC2', '!include <awslib20/AWSCommon>').lib, 'awslib20')
+    const all = catalog.macros(catalog.included('!include <awslib20/AWSCommon>'))
+    assert.deepEqual(all.filter(m => m.name === 'EC2').map(m => m.lib), ['awslib20'])
+})
+
+test('call snippets', () => {
+    assert.equal(core.callSnippet(macro('Container')), 'Container(${1:alias}, "${2:label}", "${3:techn}", "${4:descr}")')
+    assert.equal(core.callSnippet(macro('System_Boundary')), 'System_Boundary(${1:alias}, "${2:label}") {\n\t$0\n}')
+    assert.match(core.callSnippet(macro('System_Boundary'), { sequence: true }), /Boundary_End\(\)$/)
+    assert.equal(core.callSnippet(macro('AWS_COLOR')), 'AWS_COLOR')
+})
+
+test('finds the call and the parameter under the cursor', () => {
+    const call = core.callAt('  Container(api, "API, (v2)", ')
+    assert.deepEqual([call.name, call.index], ['Container', 2])
+    assert.equal(core.activeParameter(element, core.callAt('Container(api, "API", $tags="x')), 5)
+    assert.equal(core.callAt('Rel(a, b, "x")'), null)
+})
+
+test('new includes go after the existing ones', () => {
+    assert.equal(core.includeOffset('@startuml\n!include <C4/C4>\nx'), 27)
+    assert.equal(core.includeOffset('@startuml\nx'), 10)
+})
+
+test('lint accepts a good diagram and code that is not a macro call', () => {
+    assert.deepEqual(codes('!include <C4/C4_Container>', 'title T', 'Person(u, "U")', 'Container(a, "A", "Go")',
+        'database db', 'Rel(u, a, "Uses")', 'Rel(a, db, "Reads")', 'SHOW_LEGEND()'), [])
+    assert.deepEqual(codes('class A {', '  Person(name, age)', '}'), [])
+    assert.deepEqual(codes('!include ../common.puml', 'Person(u, "U")', 'Rel(u, elsewhere, "Uses")'), [])
+})
+
+test('lint reports each kind of problem', () => {
+    assert.deepEqual(codes('Person(u, "U")'), ['missing-include'])
+    const found = codes('!include <C4/C4_Container>', 'Container(a, "A")', 'Container(a, "B", "Go")', 'Rel(a, ghost, "Uses")')
+    assert.deepEqual(found.sort(), ['c4-legend', 'c4-technology', 'c4-title', 'duplicate-alias', 'unknown-alias'])
+})
+
+test('problem positions are right in the second diagram of a file', () => {
+    const text = diagram('a -> b') + '\n\n' + diagram('!include <C4/C4_Container>', 'title T', 'Person(u, "U")', '  Rel(u, ghost, "Uses")', 'SHOW_LEGEND()')
+    const [problem, ...others] = core.lint(text, catalog)
+    assert.equal(others.length, 0)
+    assert.equal(text.slice(problem.start, problem.end), 'ghost')
+})
+
+const real = new URL('../vscode/data/catalog.json', import.meta.url)
+test('templates have no problem against the real libraries', { skip: !fs.existsSync(real) && 'run the build first' }, () => {
+    const data = new core.Catalog(JSON.parse(fs.readFileSync(real)))
+    for (const [name, { body }] of Object.entries(require('../vscode/snippets/architecture.json'))) {
+        const text = expand(body.join('\n'))
+        assert.deepEqual(core.lint(text, data), [], name)
+        for (const [, key] of text.matchAll(/!include <(.+)>/g)) assert.ok(data.file(data.resolve(key)), `${name}: ${key}`)
+    }
+})

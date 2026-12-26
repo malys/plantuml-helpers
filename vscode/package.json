@@ -1,0 +1,92 @@
+{
+  "name": "plantuml-helpers",
+  "displayName": "PlantUML Helpers - C4 & Cloud Architecture",
+  "description": "Write C4 and cloud (AWS, Azure, Google Cloud, Kubernetes) PlantUML diagrams fast: templates, macro completion with automatic !include, signature help and linting.",
+  "version": "1.1.0",
+  "publisher": "malys",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/malys/plantuml-helpers.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Snippets",
+    "Linters",
+    "Visualization"
+  ],
+  "keywords": [
+    "plantuml",
+    "c4",
+    "architecture",
+    "aws",
+    "azure"
+  ],
+  "main": "./extension.js",
+  "extensionPack": [
+    "jebbs.plantuml"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "plantuml",
+        "aliases": [
+          "PlantUML"
+        ],
+        "extensions": [
+          ".puml",
+          ".plantuml",
+          ".pu",
+          ".iuml",
+          ".wsd"
+        ]
+      }
+    ],
+    "snippets": [
+      {
+        "language": "plantuml",
+        "path": "./snippets/architecture.json"
+      },
+      {
+        "language": "plantuml",
+        "path": "./data/guide.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "plantumlHelpers.newDiagram",
+        "title": "New Architecture Diagram",
+        "category": "PlantUML Helpers"
+      }
+    ],
+    "configuration": {
+      "title": "PlantUML Helpers",
+      "properties": {
+        "plantumlHelpers.libraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "C4",
+            "awslib14",
+            "azure",
+            "gcp1",
+            "k8s"
+          ],
+          "scope": "resource",
+          "markdownDescription": "PlantUML standard libraries whose macros are always suggested, by priority. Libraries a diagram includes are suggested too. Recent PlantUML versions also ship `awslib20` and `gcp2026`."
+        },
+        "plantumlHelpers.lint": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Report missing includes, unknown or duplicate aliases, and C4 diagrams without title, legend or technology."
+        }
+      }
+    }
+  }
+}

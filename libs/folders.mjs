@@ -1,4 +1,6 @@
-export const BASE_FOLDER = path.resolve(__dirname)
+import { fileURLToPath } from 'node:url'
+
+export const BASE_FOLDER = fileURLToPath(new URL('..', import.meta.url))
 export const RELEASE_FOLDER = path.resolve(path.join(BASE_FOLDER, 'release'))
 export const OUTPUT_FOLDER = path.resolve(path.join(RELEASE_FOLDER, 'plantuml-helpers'))
 export const FASTKEYS_FOLDER = path.resolve(path.join(RELEASE_FOLDER, 'fastkeys'))
