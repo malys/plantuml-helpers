@@ -14,6 +14,8 @@ code --install-extension plantuml-helpers.vsix     # or: codium --install-extens
 
 Run **PlantUML Helpers: New Architecture Diagram**, or type `c4-container` or `cloud-aws` in a `.puml` file. See the [extension documentation](./vscode/README.md).
 
+With Claude Code or Codex, run **Generate or Change Diagram with AI** and describe the diagram: the agent uses the real icons of the PlantUML libraries.
+
 ## Diagrams as code in CI
 
 Render the diagrams of your repository on each push, with a pinned PlantUML version:

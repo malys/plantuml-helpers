@@ -1,7 +1,7 @@
 {
   "name": "plantuml-helpers",
-  "displayName": "PlantUML Helpers - C4 & Cloud Architecture",
-  "description": "Write C4 and cloud (AWS, Azure, Google Cloud, Kubernetes) PlantUML diagrams fast: templates, macro completion with automatic !include, signature help and linting.",
+  "displayName": "PlantUML Helpers - C4, Cloud & Icons",
+  "description": "Write C4 and cloud (AWS, Azure, Google Cloud, Kubernetes) PlantUML diagrams fast: templates, icon search, completion with automatic !include, linting, and generation with Claude Code or Codex.",
   "version": "1.1.0",
   "publisher": "malys",
   "license": "MIT",
@@ -22,8 +22,8 @@
     "plantuml",
     "c4",
     "architecture",
-    "aws",
-    "azure"
+    "icons",
+    "ai"
   ],
   "main": "./extension.js",
   "extensionPack": [
@@ -60,6 +60,21 @@
         "command": "plantumlHelpers.newDiagram",
         "title": "New Architecture Diagram",
         "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.insertIcon",
+        "title": "Insert Icon",
+        "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.generate",
+        "title": "Generate or Change Diagram with AI",
+        "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.installSkill",
+        "title": "Install AI Skill (Claude Code, Codex)",
+        "category": "PlantUML Helpers"
       }
     ],
     "configuration": {
@@ -74,19 +89,43 @@
             "C4",
             "awslib14",
             "azure",
-            "gcp1",
+            "gcp",
             "k8s"
           ],
           "scope": "resource",
-          "markdownDescription": "PlantUML standard libraries whose macros are always suggested, by priority. Libraries a diagram includes are suggested too. Recent PlantUML versions also ship `awslib20` and `gcp2026`."
+          "markdownDescription": "PlantUML standard libraries whose macros are always suggested, by priority. Libraries a diagram includes are suggested too. The macros of `awslib20`, `gcp2026` and `ibm` need a PlantUML later than 1.2026.10."
         },
         "plantumlHelpers.lint": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
           "description": "Report missing includes, unknown or duplicate aliases, and C4 diagrams without title, legend or technology."
+        },
+        "plantumlHelpers.agent": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "claude",
+            "codex"
+          ],
+          "default": "ask",
+          "description": "AI agent used to generate diagrams. Its command line tool must be installed."
         }
       }
+    },
+    "menus": {
+      "editor/context": [
+        {
+          "command": "plantumlHelpers.insertIcon",
+          "when": "editorLangId == plantuml",
+          "group": "plantuml@1"
+        },
+        {
+          "command": "plantumlHelpers.generate",
+          "when": "editorLangId == plantuml",
+          "group": "plantuml@2"
+        }
+      ]
     }
   }
 }

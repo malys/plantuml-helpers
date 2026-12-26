@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import { expand } from './helpers.mjs'
 const require = createRequire(import.meta.url)
 const core = require('../vscode/core.js')
 
@@ -16,7 +15,10 @@ const catalog = new core.Catalog({
             C4_Context: { d: ['C4/C4'], m: [['Person', 'p', '$alias, $label, $descr=""'], ['System_Boundary', 'p', '$alias, $label, $tags=""']] },
             C4_Container: { d: ['C4/C4_Context'], m: [['Container', 'p', element]] },
         } },
-        awslib14: { files: aws() },
+        awslib14: { files: { ...aws(), 'Storage/SimpleStorageService': { m: [['SimpleStorageService', 'p', 'e_alias, e_label, e_techn']], s: ['SimpleStorageService'] } } },
+        logos: { files: { docker: { s: ['docker'] }, 'aws-s3': { s: ['aws-s3'] }, podio: { s: ['podio'] } } },
+        office: { files: { 'Servers/pod': { m: [['OFF_POD', 'p', '_alias'], ['OFF_POD', 'p', '_alias,_label']], s: ['pod'] } } },
+        'material2.1.19': { files: { move: { m: [['MA_MOVE', 'p', '_color'], ['MA_MOVE', 'p', '_color, _scale, _alias, _shape, _label']], s: ['ma_move'] } } },
         awslib20: { files: aws() },
     },
 })
@@ -37,6 +39,13 @@ test('only what is missing gets included, common file first', () => {
     const none = catalog.included('')
     assert.deepEqual(catalog.missing('awslib14/Compute/EC2', none), ['awslib14/AWSCommon', 'awslib14/Compute/EC2'])
     assert.deepEqual(catalog.missing('C4/C4_Context', catalog.included('!include <C4/C4_Container>')), [])
+})
+
+test('includes use the library name of the diagram, else of the settings', () => {
+    const key = 'awslib14/Compute/EC2'
+    assert.deepEqual(catalog.missing(key, catalog.included('!include <awslib/AWSCommon>')), ['awslib/Compute/EC2'])
+    assert.deepEqual(catalog.missing(key, catalog.included('!include <awslib14/AWSCommon>'), ['awslib']), [key])
+    assert.deepEqual(catalog.missing(key, catalog.included(''), ['awslib']), ['awslib/AWSCommon', 'awslib/Compute/EC2'])
 })
 
 test('the library version of the diagram wins', () => {
@@ -85,11 +94,35 @@ test('problem positions are right in the second diagram of a file', () => {
     assert.equal(text.slice(problem.start, problem.end), 'ghost')
 })
 
+test('icon search: synonyms, whole words first, hidden versions only on demand', () => {
+    const names = (query, options) => catalog.searchIcons(query, options).map(i => `${i.lib}:${i.name}`)
+    assert.deepEqual(names('s3'), ['awslib14:SimpleStorageService', 'logos:aws-s3'])
+    assert.deepEqual(names('pod'), ['office:OFF_POD', 'logos:podio'])
+    assert.deepEqual(names('nothing like this'), [])
+    assert.deepEqual(names(''), [])
+    assert.deepEqual(names('ec2', { only: 'awslib20' }), ['awslib20:EC2'])
+    assert.ok(!names('ec2').includes('awslib20:EC2'))
+})
+
+test('icon insertion fits the library and the place', () => {
+    const [docker] = catalog.searchIcons('docker')
+    assert.equal(core.expand(core.iconInsertion(docker, '')), 'rectangle "<$docker>\\ndocker" as alias')
+    const inside = (line) => line + core.expand(core.iconInsertion(docker, line))
+    assert.equal(inside('Container(a, "A"'), 'Container(a, "A", $sprite="docker"')
+    assert.equal(inside('Container(a, "A", '), 'Container(a, "A", $sprite="docker"')
+    assert.equal(inside('Container(a, "A", $sprite='), 'Container(a, "A", $sprite="docker"')
+    assert.equal(inside('Container(a, "A", $sprite="'), 'Container(a, "A", $sprite="docker')
+    // The overload with a label, and the common file these libraries do not declare
+    assert.equal(core.callSnippet(macro('OFF_POD', '!include <office/Servers/pod>')), 'OFF_POD(${1:alias}, "${2:label}")')
+    assert.equal(core.expand(core.callSnippet(macro('MA_MOVE', '!include <material2.1.19/move>'))), 'MA_MOVE(black, 1, alias, rectangle, "label")')
+    assert.deepEqual(catalog.missing('office/Servers/pod', catalog.included('')), ['tupadr3/common', 'office/Servers/pod'])
+})
+
 const real = new URL('../vscode/data/catalog.json', import.meta.url)
 test('templates have no problem against the real libraries', { skip: !fs.existsSync(real) && 'run the build first' }, () => {
     const data = new core.Catalog(JSON.parse(fs.readFileSync(real)))
     for (const [name, { body }] of Object.entries(require('../vscode/snippets/architecture.json'))) {
-        const text = expand(body.join('\n'))
+        const text = core.expand(body.join('\n'))
         assert.deepEqual(core.lint(text, data), [], name)
         for (const [, key] of text.matchAll(/!include <(.+)>/g)) assert.ok(data.file(data.resolve(key)), `${name}: ${key}`)
     }

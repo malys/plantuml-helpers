@@ -1,5 +1,8 @@
 'use strict'
 const vscode = require('vscode')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
 const core = require('./core.js')
 
 const SELECTOR = { language: 'plantuml' }
@@ -39,7 +42,9 @@ const completion = {
             const start = position.character - include[1].length - (before.at(-include[1].length - 1) === '<' ? 1 : 0)
             const end = position.character + line.slice(position.character).match(/^[^\s>]*>?/)[0].length
             const range = new vscode.Range(position.line, start, position.line, end)
-            return Object.entries(catalog().libs).flatMap(([lib, { files }]) => Object.keys(files).map(file => {
+            const { libs, links } = catalog()
+            const names = [...Object.keys(libs).map(l => [l, l]), ...Object.entries(links)].filter(([, target]) => libs[target])
+            return names.flatMap(([lib, target]) => Object.keys(libs[target].files).map(file => {
                 const item = new vscode.CompletionItem(`<${lib}/${file}>`, vscode.CompletionItemKind.File)
                 item.range = range
                 return item
@@ -68,7 +73,7 @@ const completion = {
         if (!/^\s*\w*$/.test(before)) return
         const sequence = included.keys.has('C4/C4_Sequence')
         return catalog().macros(included, libraries(document)).map(macro => {
-            const keys = catalog().missing(macro.key, included)
+            const keys = catalog().missing(macro.key, included, libraries(document))
             const item = new vscode.CompletionItem({ label: macro.name, description: macro.lib }, KINDS[macro.kind])
             item.insertText = new vscode.SnippetString(core.callSnippet(macro, { sequence }))
             item.additionalTextEdits = includeEdit(document, block, keys)
@@ -169,7 +174,114 @@ async function newDiagram() {
     await editor.insertSnippet(new vscode.SnippetString(pick.body.join('\n')))
 }
 
+async function insertIcon() {
+    const editor = vscode.window.activeTextEditor
+    if (editor?.document.languageId !== 'plantuml' || !contextAt(editor.document, editor.selection.active)) {
+        return vscode.window.showWarningMessage('Place the cursor inside a @startuml ... @enduml diagram first.')
+    }
+    const { document } = editor
+    const icon = await new Promise(resolve => {
+        const pick = vscode.window.createQuickPick()
+        pick.placeholder = 'Search an icon: s3, load balancer, kafka, user...'
+        pick.matchOnDescription = pick.matchOnDetail = true
+        // alwaysShow: the search also finds synonyms, which the filter of the list would hide
+        const search = (text) => pick.items = catalog().searchIcons(text, { libraries: libraries(document), limit: 100 })
+            .map(i => ({ label: i.name, description: i.lib, detail: i.words.join(' '), alwaysShow: true, icon: i }))
+        pick.onDidChangeValue(search)
+        pick.onDidAccept(() => { resolve(pick.selectedItems[0]?.icon); pick.hide() })
+        pick.onDidHide(() => { resolve(); pick.dispose() })
+        pick.show()
+    })
+    if (!icon) return
+    const { block, included } = contextAt(document, editor.selection.active)
+    const line = document.lineAt(editor.selection.active).text.slice(0, editor.selection.active.character)
+    const edits = includeEdit(document, block, catalog().missing(icon.key, included, libraries(document)))
+    if (edits.length) await editor.edit(b => edits.forEach(e => b.insert(e.range.start, e.newText)))
+    await editor.insertSnippet(new vscode.SnippetString(core.iconInsertion(icon, line)))
+}
+
+const AGENTS = {
+    claude: { label: 'Claude Code', skills: () => path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'skills') },
+    codex: { label: 'Codex', skills: () => path.join(os.homedir(), '.agents', 'skills') },
+}
+const SKILL = 'plantuml-diagrams'
+const skillFolder = (agent) => path.join(AGENTS[agent].skills(), SKILL)
+const installedVersion = (agent) => {
+    try { return fs.readFileSync(path.join(skillFolder(agent), 'version'), 'utf8') } catch { return undefined }
+}
+
+/** Copies the skill for an agent. The files keep the layout of the extension, so cli.js runs unchanged. */
+function installSkill(agent, { extensionPath, extension }) {
+    const target = skillFolder(agent)
+    if (fs.existsSync(target) && installedVersion(agent) === undefined) {
+        throw new Error(`${target} exists and was not created by this extension`)
+    }
+    for (const [from, to] of [['skill/SKILL.md', 'SKILL.md'], ...['cli.js', 'core.js', 'data/catalog.json', 'snippets/architecture.json'].map(f => [f, f])]) {
+        fs.mkdirSync(path.dirname(path.join(target, to)), { recursive: true })
+        fs.copyFileSync(path.join(extensionPath, from), path.join(target, to))
+    }
+    fs.writeFileSync(path.join(target, 'version'), extension.packageJSON.version)
+}
+
+async function installSkills(context) {
+    const picks = await vscode.window.showQuickPick(
+        Object.entries(AGENTS).map(([agent, { label }]) => ({ label, detail: skillFolder(agent), picked: true, agent })),
+        { canPickMany: true, placeHolder: 'Install the diagram skill for' })
+    if (!picks?.length) return
+    try {
+        picks.forEach(p => installSkill(p.agent, context))
+        vscode.window.showInformationMessage(`Diagram skill installed for ${picks.map(p => p.label).join(' and ')}. Ask for a diagram in your own words.`)
+    } catch (e) {
+        vscode.window.showErrorMessage(`Diagram skill: ${e.message}`)
+    }
+}
+
+/** Gives the skill the PlantUML that the preview extension uses. */
+function plantumlEnv() {
+    const config = vscode.workspace.getConfiguration('plantuml')
+    if (config.get('render') === 'PlantUMLServer' && config.get('server')) return { PLANTUML_SERVER: config.get('server') }
+    const bundled = path.join(vscode.extensions.getExtension('jebbs.plantuml')?.extensionPath ?? '', 'plantuml.jar')
+    const jar = [config.get('jar'), bundled].find(j => j && path.isAbsolute(j) && fs.existsSync(j))
+    return jar ? { PLANTUML_JAR: jar } : {}
+}
+
+async function generate(context) {
+    const editor = vscode.window.activeTextEditor
+    const current = editor?.document.languageId === 'plantuml' && !editor.document.isUntitled ? editor.document : undefined
+    const description = await vscode.window.showInputBox({
+        title: current ? `Change ${path.basename(current.fileName)} with AI` : 'Generate a diagram with AI',
+        placeHolder: current ? 'Add a Redis cache between the API and the database' : 'C4 container diagram of this repository, with technology icons',
+        ignoreFocusOut: true,
+    })
+    if (!description) return
+    const setting = vscode.workspace.getConfiguration('plantumlHelpers').get('agent', 'ask')
+    const agent = AGENTS[setting] ? setting : (await vscode.window.showQuickPick(
+        Object.entries(AGENTS).map(([id, { label }]) => ({ label, id })), { placeHolder: 'Generate with' }))?.id
+    if (!agent) return
+    try {
+        installSkill(agent, context)
+    } catch (e) {
+        return vscode.window.showErrorMessage(`Diagram skill: ${e.message}`)
+    }
+    if (current) await current.save()
+    const folder = vscode.workspace.getWorkspaceFolder(editor?.document.uri ?? vscode.Uri.file('/')) ?? vscode.workspace.workspaceFolders?.[0]
+    // The agent is the process of the terminal: no shell, so nothing in the description can be run as a command
+    vscode.window.createTerminal({
+        name: `Diagram - ${AGENTS[agent].label}`,
+        cwd: folder?.uri,
+        env: plantumlEnv(),
+        shellPath: agent,
+        shellArgs: [`Use the ${SKILL} skill. ${current ? `Edit the diagram ${current.fileName}` : 'Create a diagram'}: ${description}`],
+    }).show()
+}
+
 function activate(context) {
+    // The skill follows the version of the extension once installed
+    for (const agent of Object.keys(AGENTS)) {
+        const version = installedVersion(agent)
+        if (version === undefined || version === context.extension.packageJSON.version) continue
+        try { installSkill(agent, context) } catch (e) { console.error('plantuml-helpers: skill not updated', e) }
+    }
     const collection = vscode.languages.createDiagnosticCollection('plantuml-helpers')
     const timers = new Map()
     const later = (document) => {
@@ -196,6 +308,9 @@ function activate(context) {
             if (e.affectsConfiguration('plantumlHelpers')) vscode.workspace.textDocuments.forEach(later)
         }),
         vscode.commands.registerCommand('plantumlHelpers.newDiagram', newDiagram),
+        vscode.commands.registerCommand('plantumlHelpers.insertIcon', insertIcon),
+        vscode.commands.registerCommand('plantumlHelpers.generate', () => generate(context)),
+        vscode.commands.registerCommand('plantumlHelpers.installSkill', () => installSkills(context)),
     )
 }
 

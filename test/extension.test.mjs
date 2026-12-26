@@ -2,6 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 const file = new URL('../vscode/extension.js', import.meta.url)
 const require = createRequire(file)
@@ -13,7 +16,7 @@ class Range {
         this.end = typeof a === 'number' ? new Position(c, d) : b
     }
 }
-const providers = {}, collection = new Map()
+const commands = {}, providers = {}, collection = new Map()
 const register = (kind) => (_selector, provider) => { providers[kind] = provider; return { dispose() {} } }
 const event = () => ({ dispose() {} })
 const plain = (...names) => class { constructor(...args) { names.forEach((n, i) => { this[n] = args[i] }) } }
@@ -26,10 +29,10 @@ const vscode = {
     Diagnostic: plain('range', 'message', 'severity'), CodeAction: plain('title', 'kind'),
     MarkdownString: class { value = ''; appendCodeblock(s) { this.value += s } appendMarkdown(s) { this.value += s } },
     WorkspaceEdit: class { set(uri, edits) { this.edits = edits } },
-    TextEdit: { insert: (position, text) => ({ position, text }) },
+    TextEdit: { insert: (position, text) => ({ position, text, range: { start: position }, newText: text }) },
     CompletionItemKind: enumeration, CodeActionKind: enumeration, DiagnosticSeverity: enumeration,
     workspace: {
-        textDocuments: documents, getConfiguration: () => ({ get: (_key, value) => value }),
+        textDocuments: documents, workspaceFolders: [{ uri: '/project' }], getWorkspaceFolder: () => undefined, getConfiguration: () => ({ get: (_key, value) => value }),
         onDidOpenTextDocument: event, onDidChangeTextDocument: event, onDidCloseTextDocument: event, onDidChangeConfiguration: event,
     },
     languages: {
@@ -37,7 +40,10 @@ const vscode = {
         registerCompletionItemProvider: register('completion'), registerSignatureHelpProvider: register('signature'),
         registerHoverProvider: register('hover'), registerCodeActionsProvider: register('fix'),
     },
-    commands: { registerCommand: event },
+    commands: { registerCommand: (name, run) => { commands[name] = run; return { dispose() {} } } },
+    extensions: { getExtension: () => undefined },
+    Uri: { file: (f) => f },
+    window: {},
 }
 
 function doc(text) {
@@ -58,6 +64,11 @@ function doc(text) {
     }
 }
 
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'home-'))
+process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude')
+os.homedir = () => home
+const context = { subscriptions: [], extensionPath: fileURLToPath(new URL('../vscode', import.meta.url)), extension: { packageJSON: { version: '1.2.3' } } }
+
 const built = fs.existsSync(new URL('../vscode/data/catalog.json', import.meta.url))
 test('completion, signature, hover, diagnostics and quick fixes', { skip: !built && 'run the build first' }, async () => {
     const module = {}
@@ -65,7 +76,7 @@ test('completion, signature, hover, diagnostics and quick fixes', { skip: !built
     const text = '@startuml\nContai\nContainer(api, "API", \nPerson(u, "User")\nEC2(vm, "VM", "t3")\n@enduml'
     const document = doc(text)
     documents.push(document)
-    module.exports.activate({ subscriptions: [] })
+    module.exports.activate(context)
 
     const started = performance.now()
     const items = providers.completion.provideCompletionItems(document, new Position(1, 6))
@@ -87,4 +98,29 @@ test('completion, signature, hover, diagnostics and quick fixes', { skip: !built
     const actions = providers.fix.provideCodeActions(document, null, { diagnostics: [diagnostics[1]] })
     assert.equal(actions[0].edit.edits[0].text, '!include <awslib14/AWSCommon>\n!include <awslib14/Compute/EC2>\n')
     assert.equal(actions.at(-1).title, 'Add all missing !include')
+})
+
+test('AI generation installs the skill and passes the request without a shell', { skip: !built && 'run the build first' }, async (t) => {
+    t.after(() => fs.rmSync(home, { recursive: true }))
+    const request = 'shop "x"; $(touch /tmp/no) & more'
+    let terminal, error
+    vscode.window = Object.assign(vscode.window, {
+        showInputBox: async () => request,
+        showQuickPick: async (items) => items[0],
+        createTerminal: (options) => { terminal = options; return { show() {} } },
+        showErrorMessage: (message) => { error = message },
+    })
+    await commands['plantumlHelpers.generate']()
+    assert.equal(terminal.shellPath, 'claude')
+    assert.equal(terminal.shellArgs.length, 1)
+    assert.ok(terminal.shellArgs[0].endsWith(request))
+    const skill = path.join(home, '.claude', 'skills', 'plantuml-diagrams')
+    for (const f of ['SKILL.md', 'cli.js', 'core.js', 'data/catalog.json', 'snippets/architecture.json']) assert.ok(fs.existsSync(path.join(skill, f)), f)
+
+    // A folder this extension did not create is left alone
+    fs.rmSync(path.join(skill, 'version'))
+    terminal = undefined
+    await commands['plantumlHelpers.generate']()
+    assert.equal(terminal, undefined)
+    assert.match(error, /was not created by this extension/)
 })

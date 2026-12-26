@@ -1,4 +1,4 @@
-# PlantUML Helpers - C4 & Cloud Architecture
+# PlantUML Helpers - C4, Cloud & Icons
 
 Write good-looking architecture diagrams as code, fast. Everything stays plain `.puml`: no lock-in, and Git diffs you can read.
 
@@ -14,6 +14,18 @@ Run **PlantUML Helpers: New Architecture Diagram** from the command palette and 
 | `cloud-aws`, `cloud-azure`, `cloud-gcp`, `cloud-k8s` | Cloud architecture |
 
 The examples of the PlantUML guide are available too: type `puml`, `pgan`, `pmin`...
+
+## Find an icon
+
+**PlantUML Helpers: Insert Icon** (also in the right-click menu) searches more than 20,000 icons: AWS, Azure, Google Cloud, Kubernetes, technology logos, Font Awesome, Material, Bootstrap... Type `s3`, `kafka` or `load balancer`; the icon and its `!include` lines are inserted. With the cursor inside a C4 call such as `Container(...)`, it adds `$sprite="..."` instead.
+
+## Generate with AI (Claude Code, Codex)
+
+**PlantUML Helpers: Generate or Change Diagram with AI**: describe what you want, for example *"C4 container diagram of this repository, with technology icons"*. With a saved `.puml` file open, the agent changes that file instead.
+
+The agent works with a skill which gives it the real icon and macro names, the templates, the linter and a render to look at its own result. **Install AI Skill** makes it available to every Claude Code and Codex session, in or out of VS Code: just ask for a diagram.
+
+Needs the `claude` or `codex` command line tool, and Node.js. The skill renders with the PlantUML set up in the preview extension, and never sends a diagram to a public server unless you configured one. The agent itself sends what it reads to its provider, as usual.
 
 ## Write
 
@@ -46,5 +58,6 @@ docker run -d -p 127.0.0.1:8080:8080 plantuml/plantuml-server:jetty
 
 ## Settings
 
-* `plantumlHelpers.libraries`: libraries whose macros are always suggested. Default: `C4`, `awslib14`, `azure`, `gcp1`, `k8s`. Recent PlantUML versions also ship `awslib20` and `gcp2026`. A library already included in the diagram always wins.
+* `plantumlHelpers.libraries`: libraries whose macros are always suggested. Default: `C4`, `awslib14`, `azure`, `gcp`, `k8s`. The macros of `awslib20`, `gcp2026` and `ibm` need a PlantUML later than 1.2026.10. A library already included in the diagram always wins.
+* `plantumlHelpers.agent`: `claude`, `codex` or `ask` (default).
 * `plantumlHelpers.lint`: set to `false` to turn the checks off.

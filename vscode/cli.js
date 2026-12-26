@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+// Command line used by the AI skill. Same data and rules as the extension, no dependency.
+'use strict'
+const fs = require('fs')
+const path = require('path')
+const zlib = require('zlib')
+const { spawnSync } = require('child_process')
+const core = require('./core.js')
+
+const USAGE = `Usage: node cli.js <command>
+  icons <words> [--lib <library>] [--limit <n>]   search an icon in the PlantUML standard library
+  macro <name>                                    signature and include of a macro (C4: Person, Rel...)
+  libs                                            list the libraries
+  template [name]                                 list the templates, or print one
+  check <file.puml>...                            lint, plus the syntax when a PlantUML is available
+  render <file.puml> [--svg]                      write the image next to the file, print its path
+
+PlantUML is found in this order: PLANTUML_SERVER (URL), PLANTUML_JAR (path), "plantuml" on the PATH.`
+
+const catalog = new core.Catalog(require('./data/catalog.json'))
+const templates = require('./snippets/architecture.json')
+const nothing = catalog.included('')
+const includes = (key) => catalog.missing(key, nothing).map(k => `!include <${k}>`)
+
+function icons(words, { lib, limit = 12 }) {
+    const found = catalog.searchIcons(words.join(' '), { only: lib, limit: Number(limit) || 12 })
+    if (!found.length) return fail(`No icon for "${words.join(' ')}". Try a shorter or more general word.`)
+    for (const icon of found) {
+        console.log([`${icon.name} [${icon.lib}]`, ...includes(icon.key), core.expand(core.iconSnippet(icon)).split('\n')[0],
+            ...(icon.sprite ? [`C4 argument: $sprite="${icon.sprite}"`] : [])].join('\n  '))
+    }
+}
+
+function macro([name]) {
+    const all = catalog.byName.get(name)
+    if (!all) return fail(`Unknown macro ${name}`)
+    const best = catalog.find(name, nothing) ?? all[0]
+    console.log([...includes(best.key), ...best.signatures.map(s => best.kind === 'c' ? name : `${name}(${s})`)].join('\n'))
+}
+
+function template([name]) {
+    const all = Object.values(templates)
+    if (!name) return console.log(all.map(t => `${t.prefix[0]}: ${t.description}`).join('\n'))
+    const found = all.find(t => t.prefix[0] === name)
+    if (!found) return fail(`Unknown template ${name}`)
+    console.log(core.expand(found.body.join('\n')))
+}
+
+async function check(files) {
+    if (!files.length) return fail(USAGE)
+    for (const file of files) {
+        const text = fs.readFileSync(file, 'utf8')
+        if (!core.blocks(text).length) fail(`${file}: no @startuml ... @enduml block`)
+        for (const p of core.lint(text, catalog)) {
+            console.log(`${file}:${text.slice(0, p.start).split('\n').length}: ${p.severity}: ${p.message}`)
+            if (p.severity === 'warning') process.exitCode = 1
+        }
+        const result = await run(file, text, 'svg')
+        if (!result) console.log(`${file}: syntax NOT checked, no PlantUML found (see PLANTUML_SERVER, PLANTUML_JAR)`)
+        else if (result.error) fail(`${file}: error: ${result.error}`)
+        else console.log(`${file}: syntax ok`)
+    }
+}
+
+async function render([file], { svg }) {
+    if (!file) return fail(USAGE)
+    const format = svg ? 'svg' : 'png'
+    const result = await run(file, fs.readFileSync(file, 'utf8'), format)
+    if (!result) return fail('No PlantUML found: set PLANTUML_SERVER or PLANTUML_JAR, or put "plantuml" on the PATH')
+    if (result.error) return fail(`${file}: error: ${result.error}`)
+    const output = path.join(path.dirname(file), `${path.parse(file).name}.${format}`)
+    fs.writeFileSync(output, result.image)
+    console.log(output)
+}
+
+/** { image } or { error }, or null without PlantUML. Never falls back to a public server: diagrams are private. */
+async function run(file, text, format) {
+    const { PLANTUML_SERVER: server, PLANTUML_JAR: jar } = process.env
+    if (server) {
+        let response
+        try {
+            response = await fetch(`${server.replace(/\/+$/, '')}/${format}/${encode(text)}`, { signal: AbortSignal.timeout(60000) })
+        } catch (e) {
+            return { error: `${server} does not answer: ${e.message}` }
+        }
+        const message = response.headers.get('x-plantuml-diagram-error')
+        if (message) return { error: `line ${response.headers.get('x-plantuml-diagram-error-line')}: ${message}` }
+        if (!response.ok) return { error: `${server} answered ${response.status}` }
+        return { image: Buffer.from(await response.arrayBuffer()) }
+    }
+    const [command, ...args] = jar ? ['java', '-Djava.awt.headless=true', '-jar', jar] : ['plantuml']
+    // Run from the folder of the file, so that relative !include work
+    const done = spawnSync(command, [...args, `-t${format}`, '-charset', 'UTF-8', '-pipe'],
+        { input: text, cwd: path.dirname(path.resolve(file)), maxBuffer: 1 << 28, timeout: 120000 })
+    if (done.error?.code === 'ENOENT' && !jar) return null
+    if (done.error) return { error: `${command}: ${done.error.message}` }
+    if (done.status !== 0) return { error: done.stderr.toString().trim().split('\n').slice(0, 5).join(' ') || `${command} exited with ${done.status}` }
+    return { image: done.stdout }
+}
+
+/** Text encoding of PlantUML servers: raw deflate, then base64 with their own alphabet. */
+function encode(text) {
+    const from = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+    const to = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_'
+    return zlib.deflateRawSync(text, { level: 9 }).toString('base64').replace(/=/g, '').replace(/./g, c => to[from.indexOf(c)])
+}
+
+function fail(message) {
+    console.error(message)
+    process.exitCode = 1
+}
+
+async function main([command, ...rest]) {
+    const options = {}, args = []
+    while (rest.length) {
+        const arg = rest.shift()
+        if (arg === '--svg') options.svg = true
+        else if (arg === '--lib' || arg === '--limit') options[arg.slice(2)] = rest.shift()
+        else args.push(arg)
+    }
+    const commands = { icons, macro, template, check, render, libs: () => console.log([...Object.keys(catalog.libs), ...Object.keys(catalog.links)].sort().join('\n')) }
+    if (!Object.hasOwn(commands, command ?? '')) return fail(USAGE)
+    await commands[command](args, options)
+}
+
+module.exports = { encode }
+if (require.main === module) main(process.argv.slice(2)).catch(e => fail(e.message))

@@ -1,7 +1,7 @@
 /**
  * Builds the data file of the VS Code extension from a checkout of plantuml-stdlib/stdlib.
  *
- * { libs: { C4: { version, files: { C4_Context: { m: [[name, kind, params], ...], d: ['C4/C4'] } } } },
+ * { libs: { C4: { version, files: { C4_Context: { m: [[name, kind, params], ...], s: [sprite, ...], d: ['C4/C4'] } } } },
  *   links: { awslib: 'awslib14' } }
  *
  * kind: p(rocedure) | f(unction) | c(onstant, no parentheses). An overloaded macro has one entry per signature.
@@ -13,6 +13,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const REGEX_MACRO = /^[ \t]*!(?:unquoted\s+|final\s+)*(define|definelong|procedure|function)\s+([A-Za-z]\w*)[ \t]*(\()?/gm
+const REGEX_SPRITE = /^[ \t]*sprite[ \t]+\$?([\w-]+)/gm
 const REGEX_INCLUDE = /^[ \t]*!include(?:_once|_many)?\s+<([^>]+)>/gm
 const frontMatter = (readme, key) => readme.match(new RegExp(`^${key}:[ \\t]*(\\S+)`, 'm'))?.[1]
 
@@ -60,9 +61,12 @@ export function buildCatalog(root) {
             const name = f.slice(0, -5).split(path.sep).join('/')
             const entry = {}
             // "all" files repeat the macros of their folder
-            const macros = path.basename(name) === 'all' ? [] : parseMacros(text)
+            const isAll = path.basename(name) === 'all'
+            const macros = isAll ? [] : parseMacros(text)
+            const sprites = isAll ? [] : [...text.matchAll(REGEX_SPRITE)].map(m => m[1])
             const deps = [...text.matchAll(REGEX_INCLUDE)].map(m => m[1].replace(/\.puml$/, ''))
             if (macros.length) entry.m = macros
+            if (sprites.length) entry.s = [...new Set(sprites)]
             if (deps.length) entry.d = [...new Set(deps)]
             files[name] = entry
         }
@@ -87,6 +91,7 @@ export function assertCatalog(catalog) {
         const missing = macros.filter(m => !names.has(m))
         if (missing.length) throw new Error(`Catalog: ${lib} has no macro ${missing.join(', ')}`)
     }
+    if (!catalog.libs.logos?.files.docker?.s) throw new Error('Catalog: logos has no sprite docker')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

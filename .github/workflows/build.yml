@@ -31,6 +31,16 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Render the templates with the latest stable PlantUML
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq graphviz
+          gh release download -R plantuml/plantuml -p plantuml.jar
+          export PLANTUML_JAR="$PWD/plantuml.jar"
+          mkdir -p templates
+          for name in $(node vscode/cli.js template | cut -d: -f1); do
+            node vscode/cli.js template "$name" > "templates/$name.puml"
+          done
+          node vscode/cli.js check templates/*.puml
       - name: Package the extension
         working-directory: vscode
         run: npx --yes @vscode/vsce@3 package --no-dependencies "1.1.$GITHUB_RUN_NUMBER" --no-git-tag-version --no-update-package-json -o ../plantuml-helpers.vsix
