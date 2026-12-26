@@ -41,7 +41,7 @@ jobs:
             node vscode/cli.js template "$name" > "templates/$name.puml"
             # Every diagram of boxes and links must also work with ELK
             case "$name" in
-              sequence|activity|c4-sequence|gantt|mindmap) ;;
+              *sequence|*activity|gantt|mindmap) ;;
               *) sed '1a !pragma layout elk' "templates/$name.puml" > "templates/$name-elk.puml" ;;
             esac
           done

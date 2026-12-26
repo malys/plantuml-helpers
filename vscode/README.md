@@ -14,6 +14,8 @@ Run **PlantUML Helpers: New Diagram** from the command palette and pick a templa
 | `cloud-aws`, `cloud-azure`, `cloud-gcp`, `cloud-k8s` | Cloud architecture |
 | `sequence`, `activity`, `state`, `usecase` | Behaviour |
 | `class`, `component`, `er` | Structure and data |
+| `auth-roles`, `auth-sequence` | Personas, roles and permissions; login with OpenID Connect |
+| `ai-agents`, `ai-agent-activity` | AI agents and their tools; loop of an agent with human approval |
 | `gantt`, `mindmap` | Planning and ideas |
 
 All of them share one modern style. The examples of the PlantUML guide are available too: type `puml`, `pgan`, `pmin`...

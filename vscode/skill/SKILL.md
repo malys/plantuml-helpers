@@ -1,6 +1,6 @@
 ---
 name: plantuml-diagrams
-description: Create or edit PlantUML diagrams (.puml) of any type - C4, cloud architecture (AWS, Azure, Google Cloud, Kubernetes), sequence, class, state, activity, component, use case, database, Gantt, mind map - with a clean layout and real icons. Use when the user asks for a diagram, an architecture schema, a C4 view, a data model, or icons in a diagram.
+description: Create or edit PlantUML diagrams (.puml) of any type - C4, cloud architecture (AWS, Azure, Google Cloud, Kubernetes), sequence, class, state, activity, component, use case, database, Gantt, mind map, authentication flows, roles and permissions, AI agents - with a clean layout and real icons. Use when the user asks for a diagram, an architecture schema, a C4 view, a data model, or icons in a diagram.
 ---
 
 # PlantUML diagrams
@@ -17,6 +17,8 @@ A PNG drawn by PlantUML contains its code: `cli.js source image.png` prints it. 
 2. **Start from a template.** `cli.js template` lists them, `cli.js template c4-container` prints one.
    - Software: C4. `c4-context` for the big picture, `c4-container` for applications and databases, `c4-component` for the inside of one application.
    - Behaviour: `sequence` for calls over time, `state` for the life of an object, `activity` for a process, `usecase` for what users can do.
+   - Security: `auth-roles` for personas, roles and permissions (beyond ten roles, prefer a table), `auth-sequence` for a login.
+   - AI agents: `ai-agents` for the parts of the system, `ai-agent-activity` for the loop of one agent. Show whose identity an agent acts with, and where a human approves.
    - Structure: `class`, `component`, `er` for a database. Planning and ideas: `gantt`, `mindmap`.
    - Infrastructure: `cloud-aws`, `cloud-azure`, `cloud-gcp`, `cloud-k8s`, or `c4-deployment`.
 3. **Look up every icon.** `cli.js icons "load balancer" --lib awslib14`. Never write an icon, macro or include name from memory: most guesses do not exist. Copy the `!include` lines and the call it prints. `cli.js macro Rel` gives the parameters of a macro.
