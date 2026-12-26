@@ -6,7 +6,7 @@ const path = require('path')
 const crypto = require('crypto')
 const { execFile } = require('child_process')
 const core = require('./core.js')
-const { run } = require('./cli.js')
+const { run, sourceOf } = require('./cli.js')
 const openVisualEditor = require('./visual.js')
 
 const SELECTOR = { language: 'plantuml' }
@@ -332,6 +332,43 @@ async function cleanLayout() {
     if (after !== undefined && after === before) vscode.window.showInformationMessage('No manual placement in this diagram.')
 }
 
+/** Writes the diagram under the cursor as a PNG, which carries its own code. */
+async function exportPng() {
+    const editor = vscode.window.activeTextEditor
+    const block = editor?.document.languageId === 'plantuml' && core.blockAt(editor.document.getText(), editor.document.offsetAt(editor.selection.active))
+    if (!block) return vscode.window.showWarningMessage('Place the cursor inside a @startuml ... @enduml diagram first.')
+    const { fileName } = editor.document
+    const target = await vscode.window.showSaveDialog({
+        title: 'Export the diagram as PNG', filters: { PNG: ['png'] },
+        defaultUri: vscode.Uri.file(path.join(path.dirname(path.resolve(fileName)), `${path.parse(fileName).name}.png`)),
+    })
+    if (!target) return
+    // PlantUML silently cuts images above 4096 pixels by default
+    const env = { PLANTUML_LIMIT_SIZE: '16384', ...process.env, ...plantumlEnv() }
+    const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Exporting the diagram...' },
+        () => run(fileName, block.text, 'png', env))
+    if (!result?.image) return vscode.window.showErrorMessage(`Diagram not exported: ${result?.error ?? 'no PlantUML found. Install Java, or set "plantuml.server".'}`)
+    try { fs.writeFileSync(target.fsPath, result.image) } catch (e) { return vscode.window.showErrorMessage(`Diagram not exported: ${e.message}`) }
+    if (!sourceOf(result.image)) return vscode.window.showWarningMessage('Diagram exported, but this PlantUML does not put the code in the image: keep the .puml file.')
+    const show = 'Show in Folder'
+    const answer = await vscode.window.showInformationMessage('Diagram exported. The image contains its code: whoever downloads it can read and edit the diagram.', show)
+    if (answer === show) await vscode.commands.executeCommand('revealFileInOS', target)
+}
+
+/** Opens the code hidden in a PNG as a new document. `uri` comes from the explorer. */
+async function openPng(uri) {
+    const file = uri ?? (await vscode.window.showOpenDialog({ title: 'Open the code of a PNG', filters: { PNG: ['png'] } }))?.[0]
+    if (!file) return
+    let content
+    try { content = sourceOf(fs.readFileSync(file.fsPath)) } catch (e) { return vscode.window.showErrorMessage(`${path.basename(file.fsPath)}: ${e.message}`) }
+    if (!content) {
+        return vscode.window.showWarningMessage(`${path.basename(file.fsPath)} has no PlantUML code. A screenshot or a resized image loses it: download the original image from the wiki.`)
+    }
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'plantuml', content: `${content}\n` }))
+    const local = [...core.blankComments(content).matchAll(/^[ \t]*!include(?:_once|_many)?[ \t]+(?!<|https?:)(.+?)[ \t]*$/gm)].map(m => m[1])
+    if (local.length) vscode.window.showWarningMessage(`This diagram also needs ${local.join(', ')}: save it next to these files.`)
+}
+
 async function generate(context) {
     const editor = vscode.window.activeTextEditor
     const current = editor?.document.languageId === 'plantuml' && !editor.document.isUntitled ? editor.document : undefined
@@ -401,6 +438,8 @@ function activate(context) {
         vscode.commands.registerCommand('plantumlHelpers.cleanLayout', cleanLayout),
         vscode.commands.registerCommand('plantumlHelpers.toggleStyle', () => rewrite(core.toggleStyle)),
         vscode.commands.registerCommand('plantumlHelpers.installPlantuml', () => installPlantuml(context)),
+        vscode.commands.registerCommand('plantumlHelpers.exportPng', exportPng),
+        vscode.commands.registerCommand('plantumlHelpers.openPng', openPng),
         vscode.commands.registerCommand('plantumlHelpers.generate', () => generate(context)),
         vscode.commands.registerCommand('plantumlHelpers.installSkill', () => installSkills(context)),
     )

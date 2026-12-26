@@ -14,6 +14,7 @@ const USAGE = `Usage: node cli.js <command>
   template [name]                                 list the templates (all types of diagrams), or print one
   check <file.puml>...                            lint, plus the syntax when a PlantUML is available
   render <file.puml> [--svg]                      write the image next to the file, print its path
+  source <file.png>                               print the code hidden in a PNG drawn by PlantUML
 
 PlantUML is found in this order: PLANTUML_SERVER (URL), PLANTUML_JAR (path), "plantuml" on the PATH.`
 
@@ -116,6 +117,29 @@ async function run(file, text, format, env = process.env) {
     })
 }
 
+/** The code PlantUML hides in its PNG images (an iTXt chunk), as it was written, or undefined. */
+function sourceOf(png) {
+    if (png.toString('latin1', 1, 4) !== 'PNG') return
+    for (let at = 8; at + 12 <= png.length;) {
+        const size = png.readUInt32BE(at), data = png.subarray(at + 8, at + 8 + size)
+        if (png.toString('latin1', at + 4, at + 8) === 'iTXt' && data.toString('latin1', 0, 9) === 'plantuml\0') {
+            // keyword \0 compressed? method language \0 translated keyword \0 text
+            const start = data.indexOf(0, data.indexOf(0, 11) + 1) + 1
+            const text = data[9] ? zlib.inflateSync(data.subarray(start), { maxOutputLength: 20e6 }) : data.subarray(start)
+            // Then come the same diagram with its includes expanded, and the version of PlantUML
+            return core.blocks(text.toString('utf8').replace(/\r\n/g, '\n'))[0]?.text
+        }
+        at += 12 + size
+    }
+}
+
+function source([file]) {
+    if (!file) return fail(USAGE)
+    const text = sourceOf(fs.readFileSync(file))
+    if (!text) return fail(`${file}: no PlantUML code in this image`)
+    console.log(text)
+}
+
 /** Text encoding of PlantUML servers: raw deflate, then base64 with their own alphabet. */
 function encode(text) {
     const from = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
@@ -136,10 +160,10 @@ async function main([command, ...rest]) {
         else if (arg === '--lib' || arg === '--limit') options[arg.slice(2)] = rest.shift()
         else args.push(arg)
     }
-    const commands = { icons, macro, template, check, render, libs: () => console.log([...Object.keys(catalog.libs), ...Object.keys(catalog.links)].sort().join('\n')) }
+    const commands = { icons, macro, template, check, render, source, libs: () => console.log([...Object.keys(catalog.libs), ...Object.keys(catalog.links)].sort().join('\n')) }
     if (!Object.hasOwn(commands, command ?? '')) return fail(USAGE)
     await commands[command](args, options)
 }
 
-module.exports = { run }
+module.exports = { run, sourceOf }
 if (isMain) main(process.argv.slice(2)).catch(e => fail(e.message))

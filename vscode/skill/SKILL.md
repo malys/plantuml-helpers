@@ -7,6 +7,10 @@ description: Create or edit PlantUML diagrams (.puml) of any type - C4, cloud ar
 
 `cli.js`, in the same folder as this file, knows every macro and icon of the PlantUML standard library. Call it with its absolute path: `node <folder of this file>/cli.js`.
 
+## Editing an image
+
+A PNG drawn by PlantUML contains its code: `cli.js source image.png` prints it. Use it when the user gives an image of a diagram, for example from a wiki, instead of redrawing it.
+
 ## Steps
 
 1. **Understand.** When the diagram describes an existing system, read the code and its configuration first. Draw what is there, and do not invent components.

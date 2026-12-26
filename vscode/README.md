@@ -28,6 +28,13 @@ Three commands, also in the right-click menu:
 
 ELK needs a recent PlantUML and Java 17 or later; the PlantUML bundled with the preview extension is too old. **Install Recent PlantUML** downloads the official one and sets up the preview. With ELK, `left to right direction` is ignored, and groups lose their own colours and dashed borders.
 
+## Share on a wiki
+
+* **Export as PNG for a Wiki** (right-click in the diagram) writes an image to attach to your page. PlantUML keeps the code of the diagram inside it.
+* **Open the Code of a PNG** (right-click on a `.png` in the explorer, or from the command palette) gives that code back, ready to edit.
+
+Download the original image from the wiki: a screenshot, a thumbnail or a converted image has lost the code. Whoever can download the image can read the code, comments included. Files added with a local `!include` are not opened with it: the command tells you which ones the diagram needs.
+
 ## Edit visually
 
 **PlantUML Helpers: Open Visual Editor** (icon at the top right of a `.puml` file) shows the diagram as PlantUML really draws it, and you edit on it:

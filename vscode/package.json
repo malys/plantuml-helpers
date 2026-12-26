@@ -101,6 +101,16 @@
         "command": "plantumlHelpers.installPlantuml",
         "title": "Install Recent PlantUML (ELK Layout)",
         "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.exportPng",
+        "title": "Export as PNG for a Wiki",
+        "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.openPng",
+        "title": "Open the Code of a PNG",
+        "category": "PlantUML Helpers"
       }
     ],
     "configuration": {
@@ -165,6 +175,11 @@
           "command": "plantumlHelpers.toggleStyle",
           "when": "editorLangId == plantuml",
           "group": "plantuml_layout@3"
+        },
+        {
+          "command": "plantumlHelpers.exportPng",
+          "when": "editorLangId == plantuml",
+          "group": "plantuml_share@1"
         }
       ],
       "editor/title": [
@@ -172,6 +187,13 @@
           "command": "plantumlHelpers.visualEditor",
           "when": "editorLangId == plantuml",
           "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "plantumlHelpers.openPng",
+          "when": "resourceExtname == .png",
+          "group": "navigation@50"
         }
       ]
     }
