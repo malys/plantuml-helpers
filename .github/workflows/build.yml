@@ -39,11 +39,16 @@ jobs:
           mkdir -p templates
           for name in $(node vscode/cli.js template | cut -d: -f1); do
             node vscode/cli.js template "$name" > "templates/$name.puml"
+            # Every diagram of boxes and links must also work with ELK
+            case "$name" in
+              sequence|activity|c4-sequence|gantt|mindmap) ;;
+              *) sed '1a !pragma layout elk' "templates/$name.puml" > "templates/$name-elk.puml" ;;
+            esac
           done
           node vscode/cli.js check templates/*.puml
       - name: Package the extension
         working-directory: vscode
-        run: npx --yes @vscode/vsce@3 package --no-dependencies "1.1.$GITHUB_RUN_NUMBER" --no-git-tag-version --no-update-package-json -o ../plantuml-helpers.vsix
+        run: npx --yes @vscode/vsce@3 package --no-dependencies "1.2.$GITHUB_RUN_NUMBER" --no-git-tag-version --no-update-package-json -o ../plantuml-helpers.vsix
       - name: Package the standalone files
         working-directory: release
         run: zip -qr ../vscode-helpers.zip .

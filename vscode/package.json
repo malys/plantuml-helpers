@@ -1,8 +1,8 @@
 {
   "name": "plantuml-helpers",
-  "displayName": "PlantUML Helpers - C4, Cloud & Icons",
-  "description": "Write C4 and cloud (AWS, Azure, Google Cloud, Kubernetes) PlantUML diagrams fast: templates, icon search, completion with automatic !include, linting, and generation with Claude Code or Codex.",
-  "version": "1.1.0",
+  "displayName": "PlantUML Helpers - C4, Cloud, UML & Icons",
+  "description": "Write PlantUML diagrams fast, C4, cloud (AWS, Azure, Google Cloud, Kubernetes) and UML: templates, clean ELK layout, icon search, completion with automatic !include, linting, and generation with Claude Code or Codex.",
+  "version": "1.2.0",
   "publisher": "malys",
   "license": "MIT",
   "repository": {
@@ -11,7 +11,7 @@
     "directory": "vscode"
   },
   "engines": {
-    "vscode": "^1.75.0"
+    "vscode": "^1.82.0"
   },
   "categories": [
     "Snippets",
@@ -58,7 +58,7 @@
     "commands": [
       {
         "command": "plantumlHelpers.newDiagram",
-        "title": "New Architecture Diagram",
+        "title": "New Diagram",
         "category": "PlantUML Helpers"
       },
       {
@@ -81,6 +81,26 @@
         "title": "Open Visual Editor",
         "category": "PlantUML Helpers",
         "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "plantumlHelpers.toggleElk",
+        "title": "Switch Layout Engine (ELK / Graphviz)",
+        "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.cleanLayout",
+        "title": "Clean Up Layout (Remove Manual Placement)",
+        "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.toggleStyle",
+        "title": "Add or Remove Modern Style",
+        "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.installPlantuml",
+        "title": "Install Recent PlantUML (ELK Layout)",
+        "category": "PlantUML Helpers"
       }
     ],
     "configuration": {
@@ -130,6 +150,21 @@
           "command": "plantumlHelpers.generate",
           "when": "editorLangId == plantuml",
           "group": "plantuml@2"
+        },
+        {
+          "command": "plantumlHelpers.toggleElk",
+          "when": "editorLangId == plantuml",
+          "group": "plantuml_layout@1"
+        },
+        {
+          "command": "plantumlHelpers.cleanLayout",
+          "when": "editorLangId == plantuml",
+          "group": "plantuml_layout@2"
+        },
+        {
+          "command": "plantumlHelpers.toggleStyle",
+          "when": "editorLangId == plantuml",
+          "group": "plantuml_layout@3"
         }
       ],
       "editor/title": [

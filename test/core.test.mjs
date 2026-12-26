@@ -124,6 +124,29 @@ test('templates have no problem against the real libraries', { skip: !fs.existsS
     for (const [name, { body }] of Object.entries(require('../vscode/snippets/architecture.json'))) {
         const text = core.expand(body.join('\n'))
         assert.deepEqual(core.lint(text, data), [], name)
+        assert.ok(text.includes(core.STYLE), `${name}: common style`)
+        assert.equal(core.cleanLayout(text), text, `${name}: manual placement`)
         for (const [, key] of text.matchAll(/!include <(.+)>/g)) assert.ok(data.file(data.resolve(key)), `${name}: ${key}`)
     }
+})
+
+test('layout: ELK switch and style can be undone', () => {
+    const text = diagram('!include <C4/C4_Container>', 'Person(u, "U")')
+    assert.equal(core.toggleElk(text).split('\n')[1], '!pragma layout elk')
+    assert.equal(core.toggleElk(core.toggleElk(text)), text)
+    assert.equal(core.toggleElk('@startuml\n!pragma layout smetana\na\n@enduml'), '@startuml\n!pragma layout elk\na\n@enduml')
+    assert.ok(core.toggleStyle(text).startsWith(`@startuml\n!include <C4/C4_Container>\n<style>`))
+    assert.equal(core.toggleStyle(core.toggleStyle(text)), text)
+})
+
+test('layout clean-up removes the manual placement, and nothing else', () => {
+    const clean = (...lines) => core.cleanLayout(diagram(...lines)).split('\n').slice(1, -1)
+    const same = ['a -> b', 'a .[#red].> b', 'order ||--o{ line', 'a --> b : go -up-> c', ':Go -up-> there;', 'note "x -r-> y" as n', "' a -r-> b", 'Rel_Back(a, b, "x")', 'Relax_R(a)', 'left to right direction']
+    assert.deepEqual(clean(...same), same)
+    assert.deepEqual(clean('a -R-> b', 'a .up.> b : x', 'a <|-u- b', 'a -[#red]left-> b', '[W]-down->[A]', 'a <==D==> b', '"A" "1" -le-> "*" b'),
+        ['a --> b', 'a ..> b : x', 'a <|-- b', 'a -[#red]-> b', '[W]-->[A]', 'a <==> b', '"A" "1" --> "*" b'])
+    assert.deepEqual(clean('Rel_R(a, b, "x")', 'BiRel_Down(a, b, "x")', 'Rel_Back_Neighbor(a, b, "x")', 'Lay_R(a, b)', 'skinparam nodesep 230'),
+        ['Rel(a, b, "x")', 'BiRel(a, b, "x")', 'Rel_Back(a, b, "x")'])
+    // A hidden link goes, unless it is what declares an element
+    assert.deepEqual(clean('actor a', 'actor b', 'a -[hidden]R-> b', 'a -[hidden]- only'), ['actor a', 'actor b', 'a -[hidden]- only'])
 })

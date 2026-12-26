@@ -11,7 +11,7 @@ const USAGE = `Usage: node cli.js <command>
   icons <words> [--lib <library>] [--limit <n>]   search an icon in the PlantUML standard library
   macro <name>                                    signature and include of a macro (C4: Person, Rel...)
   libs                                            list the libraries
-  template [name]                                 list the templates, or print one
+  template [name]                                 list the templates (all types of diagrams), or print one
   check <file.puml>...                            lint, plus the syntax when a PlantUML is available
   render <file.puml> [--svg]                      write the image next to the file, print its path
 
@@ -75,6 +75,11 @@ async function render([file], { svg }) {
     console.log(output)
 }
 
+const USES_ELK = /^[ \t]*!pragma[ \t]+layout[ \t]+elk\b/m
+const ELK_HELP = 'This PlantUML cannot use "!pragma layout elk": it needs a recent plantuml.jar and Java 17 or later. Remove that line, or update PlantUML'
+/** Without ELK, PlantUML reports a success and draws its stack trace. */
+const elkFailed = (text, ...outputs) => USES_ELK.test(text) && /org[./]eclipse[./]elk/.test(Buffer.concat(outputs).toString('latin1'))
+
 /** { image } or { error }, or null without PlantUML. Never falls back to a public server: diagrams are private. */
 async function run(file, text, format, env = process.env) {
     const { PLANTUML_SERVER: server, PLANTUML_JAR: jar } = env
@@ -87,8 +92,10 @@ async function run(file, text, format, env = process.env) {
         }
         const message = response.headers.get('x-plantuml-diagram-error')
         if (message) return { error: `line ${response.headers.get('x-plantuml-diagram-error-line')}: ${message}` }
+        const image = Buffer.from(await response.arrayBuffer())
+        if (elkFailed(text, image) || (!response.ok && USES_ELK.test(text))) return { error: `${ELK_HELP} (${server})` }
         if (!response.ok) return { error: `${server} answered ${response.status}` }
-        return { image: Buffer.from(await response.arrayBuffer()) }
+        return { image }
     }
     const [command, ...args] = jar ? ['java', '-Djava.awt.headless=true', '-jar', jar] : ['plantuml']
     return new Promise(resolve => {
@@ -103,7 +110,7 @@ async function run(file, text, format, env = process.env) {
         child.stderr.on('data', d => err.push(d))
         child.stdin.on('error', () => {}) // the exit code tells more
         child.on('error', e => resolve(e.code === 'ENOENT' && !jar ? null : { error: `${command}: ${e.message}` }))
-        child.on('close', code => resolve(code === 0 ? { image: Buffer.concat(out) }
+        child.on('close', code => resolve(elkFailed(text, ...out, ...err) ? { error: ELK_HELP } : code === 0 ? { image: Buffer.concat(out) }
             : { error: Buffer.concat(err).toString().trim().split('\n').slice(0, 5).join(' ') || `${command} exited with ${code}` }))
         child.stdin.end(text)
     })

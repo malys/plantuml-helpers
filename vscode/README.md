@@ -1,10 +1,10 @@
-# PlantUML Helpers - C4, Cloud & Icons
+# PlantUML Helpers - C4, Cloud, UML & Icons
 
-Write good-looking architecture diagrams as code, fast. Everything stays plain `.puml`: no lock-in, and Git diffs you can read.
+Write good-looking diagrams as code, fast. Everything stays plain `.puml`: no lock-in, and Git diffs you can read.
 
 ## Start in seconds
 
-Run **PlantUML Helpers: New Architecture Diagram** from the command palette and pick a template, or type its prefix in a `.puml` file:
+Run **PlantUML Helpers: New Diagram** from the command palette and pick a template, or type its prefix in a `.puml` file:
 
 | Prefix | Diagram |
 |---|---|
@@ -12,8 +12,21 @@ Run **PlantUML Helpers: New Architecture Diagram** from the command palette and 
 | `c4-deployment`, `c4-dynamic`, `c4-sequence` | C4 supporting diagrams |
 | `c4-aws` | C4 containers with AWS icons |
 | `cloud-aws`, `cloud-azure`, `cloud-gcp`, `cloud-k8s` | Cloud architecture |
+| `sequence`, `activity`, `state`, `usecase` | Behaviour |
+| `class`, `component`, `er` | Structure and data |
+| `gantt`, `mindmap` | Planning and ideas |
 
-The examples of the PlantUML guide are available too: type `puml`, `pgan`, `pmin`...
+All of them share one modern style. The examples of the PlantUML guide are available too: type `puml`, `pgan`, `pmin`...
+
+## Get a clean layout
+
+Three commands, also in the right-click menu:
+
+* **Switch Layout Engine (ELK / Graphviz)**: ELK draws straight lines that go around the boxes. It works with C4, cloud, class, state, component, use case and database diagrams. New diagrams use it as soon as your PlantUML supports it.
+* **Clean Up Layout**: removes the manual placement (`-R->`, `Rel_R`, `Lay_R`, hidden links, `nodesep`), which often makes a diagram worse than no hint at all.
+* **Add or Remove Modern Style**: the style of the templates, for your existing diagrams.
+
+ELK needs a recent PlantUML and Java 17 or later; the PlantUML bundled with the preview extension is too old. **Install Recent PlantUML** downloads the official one and sets up the preview. With ELK, `left to right direction` is ignored, and groups lose their own colours and dashed borders.
 
 ## Edit visually
 

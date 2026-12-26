@@ -27,6 +27,7 @@ test('check and render go through the configured PlantUML, and only there', { sk
     const file = path.join(folder, 'a.puml')
     fs.writeFileSync(file, '@startuml\nPerson(u, "Zoé")\n@enduml\n')
     const received = []
+    let answer = 'image'
     const server = http.createServer((request, response) => {
         const code = request.url.split('/').pop()
         const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_'
@@ -34,7 +35,7 @@ test('check and render go through the configured PlantUML, and only there', { sk
         const text = inflateRawSync(Buffer.from(code.replace(/./g, c => standard[alphabet.indexOf(c)]), 'base64')).toString()
         received.push(text)
         if (text.includes('broken')) response.writeHead(400, { 'x-plantuml-diagram-error': 'Syntax Error?', 'x-plantuml-diagram-error-line': '2' })
-        response.end('image')
+        response.end(answer)
     })
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     t.after(() => { server.close(); fs.rmSync(folder, { recursive: true }) })
@@ -54,4 +55,12 @@ test('check and render go through the configured PlantUML, and only there', { sk
     const broken = await run(['check', file], env)
     assert.equal(broken.code, 1)
     assert.match(broken.stderr, /line 2: Syntax Error/)
+
+    // PlantUML draws the stack trace and reports a success when it has no ELK
+    fs.writeFileSync(file, '@startuml\n!pragma layout elk\nclass A\n@enduml\n')
+    assert.equal((await run(['check', file], env)).code, 0)
+    answer = 'java.lang.ClassNotFoundException: org.eclipse.elk.graph.util.ElkGraphUtil'
+    const noElk = await run(['check', file], env)
+    assert.equal(noElk.code, 1)
+    assert.match(noElk.stderr, /cannot use "!pragma layout elk"/)
 })

@@ -43,12 +43,9 @@ function openVisualEditor({ catalog, libraries, pickIcon, plantumlEnv }) {
     async function apply(before, after) {
         if (after === null || after === before.text) return
         if (block()?.text !== before.text) return vscode.window.showWarningMessage('The diagram changed meanwhile: please try again.')
-        let from = 0, to = 0
-        const short = Math.min(before.text.length, after.length)
-        while (from < short && before.text[from] === after[from]) from++
-        while (to < short - from && before.text[before.text.length - 1 - to] === after[after.length - 1 - to]) to++
+        const { from, to, text } = core.change(before.text, after)
         const change = new vscode.WorkspaceEdit()
-        change.replace(document.uri, new vscode.Range(document.positionAt(before.start + from), document.positionAt(before.end - to)), after.slice(from, after.length - to))
+        change.replace(document.uri, new vscode.Range(document.positionAt(before.start + from), document.positionAt(before.start + to)), text)
         await vscode.workspace.applyEdit(change)
     }
 

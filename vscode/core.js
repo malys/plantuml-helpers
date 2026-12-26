@@ -23,6 +23,33 @@ const SYNONYMS = {
     postgres: 'postgresql',
 }
 
+/** One look for every type of diagram. C4 and cloud macros keep the colours of their elements. */
+const STYLE = `<style>
+root {
+  FontColor #1E293B
+}
+element {
+  BackgroundColor #EFF6FF
+  LineColor #3B82F6
+  RoundCorner 8
+}
+group {
+  BackgroundColor #F8FAFC
+  LineColor #94A3B8
+}
+arrow {
+  LineColor #64748B
+}
+note {
+  BackgroundColor #FEF9C3
+  LineColor #EAB308
+}
+circle, activityBar {
+  BackgroundColor #1E293B
+  LineColor #1E293B
+}
+</style>`
+
 /** The @start...@end block holding `offset`, or null. */
 function blockAt(text, offset) {
     return blocks(text).find(b => offset >= b.start && offset <= b.end) ?? null
@@ -388,4 +415,51 @@ function lintBlock(block, catalog, libraries) {
     return problems
 }
 
-module.exports = { Catalog, DEFAULT_LIBRARIES, blockAt, blocks, includeOffset, splitArgs, paramsOf, paramName, callSnippet, iconSnippet, iconInsertion, expand, bestSignature, blankComments, isContainer, callAt, activeParameter, lint }
+const REGEX_PRAGMA = /^[ \t]*!pragma[ \t]+layout[ \t]+(\w+)[^\n]*\n/m
+/** Switches a diagram between ELK and the default engine of PlantUML. */
+function toggleElk(blockText) {
+    const engine = blockText.match(REGEX_PRAGMA)?.[1]
+    const text = blockText.replace(REGEX_PRAGMA, '')
+    return engine === 'elk' ? text : text.replace(/\n/, '\n!pragma layout elk\n')
+}
+
+/** Adds the common style after the includes, or removes it. */
+function toggleStyle(blockText) {
+    if (blockText.includes(STYLE)) return blockText.replace(`${STYLE}\n`, '')
+    const at = includeOffset(blockText)
+    return `${blockText.slice(0, at)}${STYLE}\n${blockText.slice(at)}`
+}
+
+// An arrow with a direction: `-R->`, `.up.>`, `-[#red]left->`, `<==D==>`
+const REGEX_DIRECTION = /"[^"]*"|(?<=[\s"\])])([<|*o#x{}+^(0@]*)([-.=~])[-.=~]*(\[[^\]]*\])?(?:left|right|up|down|le|ri|do|[lrud])(\[[^\]]*\])?[-.=~]+([>|*o#x{}+^)0@]*)(?=[\s"[(])/gi
+const REGEX_HIDDEN = /^\s*(.+?)\s*[-.=~]+\[[^\]]*\bhidden\b[^\]]*\]\w*[-.=~]*>?\s*(.+?)\s*$/
+/** Removes the hand-made placement (directions, hidden links, distances): the layout engine usually does better alone. */
+function cleanLayout(blockText) {
+    const lines = blockText.split('\n')
+    const source = blankComments(blockText).split('\n')
+    const others = source.filter(l => !REGEX_HIDDEN.test(l)).join('\n')
+    const known = (name) => /^\w+$/.test(name) ? new RegExp(`\\b${name}\\b`).test(others) : others.includes(name)
+    return lines.flatMap((line, i) => {
+        if (!source[i].trim()) return [line]
+        // A hidden link may be the only place that declares an element: then it stays
+        const hidden = source[i].match(REGEX_HIDDEN)
+        if (hidden && known(hidden[1]) && known(hidden[2])) return []
+        if (/^\s*Lay_\w+\s*\(/.test(line) || /^\s*skinparam\s+(nodesep|ranksep)\b/i.test(line)) return []
+        const call = line.replace(/^(\s*(?:Bi)?Rel(?:Index)?(?:_Back)?)_(?:Up|U|Down|D|Left|L|Right|R|Neighbor)(?=\s*\()/, '$1')
+        if (call !== line) return [call]
+        // Not in the label, which comes after " : "
+        const [, link, label] = line.match(/^(.*?)((?:^|\s):.*)?$/)
+        return [link.replace(REGEX_DIRECTION, (all, head, body, a = '', b = '', tail) => all[0] === '"' ? all : `${head}${body}${a || b}${body}${tail}`) + (label ?? '')]
+    }).join('\n')
+}
+
+/** The smallest replacement that turns `before` into `after`: { from, to, text } */
+function change(before, after) {
+    let from = 0, to = 0
+    const short = Math.min(before.length, after.length)
+    while (from < short && before[from] === after[from]) from++
+    while (to < short - from && before[before.length - 1 - to] === after[after.length - 1 - to]) to++
+    return { from, to: before.length - to, text: after.slice(from, after.length - to) }
+}
+
+module.exports = { STYLE, toggleElk, toggleStyle, cleanLayout, change, Catalog, DEFAULT_LIBRARIES, blockAt, blocks, includeOffset, splitArgs, paramsOf, paramName, callSnippet, iconSnippet, iconInsertion, expand, bestSignature, blankComments, isContainer, callAt, activeParameter, lint }

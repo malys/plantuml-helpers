@@ -3,7 +3,10 @@ const vscode = require('vscode')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const crypto = require('crypto')
+const { execFile } = require('child_process')
 const core = require('./core.js')
+const { run } = require('./cli.js')
 const openVisualEditor = require('./visual.js')
 
 const SELECTOR = { language: 'plantuml' }
@@ -170,9 +173,12 @@ async function newDiagram() {
         templates.map(([label, t]) => ({ label, description: t.prefix[0], detail: t.description, body: t.body })),
         { placeHolder: 'Template of the new diagram', matchOnDetail: true })
     if (!pick) return
+    let body = pick.body.join('\n')
+    // Only the diagrams made of boxes and links have a layout engine
+    if (body.startsWith('@startuml') && !/sequence|activity/.test(pick.description) && await supportsElk()) body = core.toggleElk(body)
     const document = await vscode.workspace.openTextDocument({ language: 'plantuml', content: '' })
     const editor = await vscode.window.showTextDocument(document)
-    await editor.insertSnippet(new vscode.SnippetString(pick.body.join('\n')))
+    await editor.insertSnippet(new vscode.SnippetString(body))
 }
 
 /** Lets the user search an icon. Undefined when cancelled. */
@@ -250,6 +256,82 @@ function plantumlEnv() {
     return jar ? { PLANTUML_JAR: jar } : {}
 }
 
+const PLANTUML = '1.2026.10'
+const PLANTUML_SHA256 = 'e9bc9e6b2eb715e8c0c929f3dcb5fc1923be13f37599b09c293c66d354e88686'
+
+let elkWorksWith
+/** Asks the configured PlantUML to draw one box with ELK: versions, servers and Java all matter. Only a success is remembered. */
+async function supportsElk() {
+    const env = plantumlEnv(), key = JSON.stringify(env)
+    if (elkWorksWith === key) return true
+    const result = await run(path.join(os.tmpdir(), 'elk.puml'), '@startuml\n!pragma layout elk\nclass A\n@enduml\n', 'svg', { ...process.env, ...env })
+    if (result?.image) elkWorksWith = key
+    return !!result?.image
+}
+
+/** Major version of Java, or 0 without Java. */
+const javaVersion = () => new Promise(resolve => execFile('java', ['-version'], { windowsHide: true },
+    (_error, stdout, stderr) => resolve(Number(`${stdout}${stderr}`.match(/version "(?:1\.)?(\d+)/)?.[1] ?? 0))))
+
+/** Downloads a PlantUML with ELK and makes the preview use it. */
+async function installPlantuml(context) {
+    const java = await javaVersion()
+    if (java < 17) {
+        return vscode.window.showErrorMessage(`ELK needs Java 17 or later (${java ? `Java ${java} found` : 'Java was not found'}). Install it, for example from https://adoptium.net, then try again.`)
+    }
+    const install = 'Download'
+    const answer = await vscode.window.showInformationMessage(`Install PlantUML ${PLANTUML}?`, { modal: true,
+        detail: 'Downloads 28 MB from the PlantUML releases on GitHub, then sets "plantuml.jar" and "plantuml.render": "Local" in your user settings.' }, install)
+    if (answer !== install) return
+    try {
+        const folder = context.globalStorageUri.fsPath, jar = path.join(folder, `plantuml-${PLANTUML}.jar`)
+        await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Downloading PlantUML ${PLANTUML}...` }, async () => {
+            const response = await fetch(`https://github.com/plantuml/plantuml/releases/download/v${PLANTUML}/plantuml-${PLANTUML}.jar`, { signal: AbortSignal.timeout(300000) })
+            if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
+            const content = Buffer.from(await response.arrayBuffer())
+            if (crypto.createHash('sha256').update(content).digest('hex') !== PLANTUML_SHA256) throw new Error('the downloaded file is not the expected one')
+            fs.mkdirSync(folder, { recursive: true })
+            fs.writeFileSync(jar, content)
+        })
+        const config = vscode.workspace.getConfiguration('plantuml')
+        await config.update('jar', jar, vscode.ConfigurationTarget.Global)
+        await config.update('render', 'Local', vscode.ConfigurationTarget.Global)
+        if (await supportsElk()) vscode.window.showInformationMessage(`PlantUML ${PLANTUML} is ready, with the ELK layout.`)
+        else vscode.window.showWarningMessage('PlantUML is installed, but ELK still fails: check that no workspace setting overrides "plantuml.jar" or "plantuml.render".')
+    } catch (e) {
+        vscode.window.showErrorMessage(`PlantUML was not installed: ${e.message}`)
+    }
+}
+
+/** Applies `transform` to the diagram under the cursor. Returns its new text, or undefined. */
+async function rewrite(transform) {
+    const editor = vscode.window.activeTextEditor
+    const block = editor?.document.languageId === 'plantuml' && core.blockAt(editor.document.getText(), editor.document.offsetAt(editor.selection.active))
+    if (!block) return void vscode.window.showWarningMessage('Place the cursor inside a @startuml ... @enduml diagram first.')
+    // Windows files: the transformations only know \n, and VS Code restores the line ends of the document
+    const before = block.text.replace(/\r\n/g, '\n'), after = transform(before)
+    if (after === before) return after
+    const { from, to, text } = block.text === before ? core.change(before, after) : { from: 0, to: block.text.length, text: after }
+    const at = (offset) => editor.document.positionAt(block.start + offset)
+    await editor.edit(b => b.replace(new vscode.Range(at(from), at(to)), text))
+    return after
+}
+
+async function toggleElk(context) {
+    let before
+    const after = await rewrite(text => core.toggleElk(before = text))
+    if (!after || after.length < before.length || await supportsElk()) return
+    const install = `Install PlantUML ${PLANTUML}`
+    const answer = await vscode.window.showWarningMessage('The PlantUML in use cannot draw with ELK. The one bundled with the preview extension is too old.', install)
+    if (answer === install) await installPlantuml(context)
+}
+
+async function cleanLayout() {
+    let before
+    const after = await rewrite(text => core.cleanLayout(before = text))
+    if (after !== undefined && after === before) vscode.window.showInformationMessage('No manual placement in this diagram.')
+}
+
 async function generate(context) {
     const editor = vscode.window.activeTextEditor
     const current = editor?.document.languageId === 'plantuml' && !editor.document.isUntitled ? editor.document : undefined
@@ -315,6 +397,10 @@ function activate(context) {
         vscode.commands.registerCommand('plantumlHelpers.newDiagram', newDiagram),
         vscode.commands.registerCommand('plantumlHelpers.insertIcon', insertIcon),
         vscode.commands.registerCommand('plantumlHelpers.visualEditor', () => openVisualEditor({ catalog: catalog(), libraries, pickIcon, plantumlEnv })),
+        vscode.commands.registerCommand('plantumlHelpers.toggleElk', () => toggleElk(context)),
+        vscode.commands.registerCommand('plantumlHelpers.cleanLayout', cleanLayout),
+        vscode.commands.registerCommand('plantumlHelpers.toggleStyle', () => rewrite(core.toggleStyle)),
+        vscode.commands.registerCommand('plantumlHelpers.installPlantuml', () => installPlantuml(context)),
         vscode.commands.registerCommand('plantumlHelpers.generate', () => generate(context)),
         vscode.commands.registerCommand('plantumlHelpers.installSkill', () => installSkills(context)),
     )

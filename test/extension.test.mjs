@@ -132,6 +132,35 @@ test('AI generation installs the skill and passes the request without a shell', 
     assert.match(error, /was not created by this extension/)
 })
 
+test('layout commands rewrite the diagram under the cursor, and offer a PlantUML with ELK', { skip: !built && 'run the build first' }, async () => {
+    let answer = '<svg/>'
+    const server = http.createServer((_request, response) => response.end(answer))
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ render: 'PlantUMLServer', server: `http://127.0.0.1:${server.address().port}` })[key] ?? value })
+    let result, offers = 0
+    vscode.window.showWarningMessage = async () => { offers++ }
+    const run = async (command, text) => {
+        const document = doc(text)
+        vscode.window.activeTextEditor = { document, selection: { active: new Position(1, 0) }, edit: async (build) => build({
+            replace: (range, value) => { result = text.slice(0, document.offsetAt(range.start)) + value + text.slice(document.offsetAt(range.end)) } }) }
+        await commands[`plantumlHelpers.${command}`]()
+        return result
+    }
+    const text = '@startuml\nclass A\nA -r-> B\n@enduml\n'
+    assert.equal(await run('cleanLayout', text), text.replace('-r->', '-->'))
+    assert.ok((await run('toggleStyle', text)).startsWith('@startuml\n<style>'))
+    answer = 'org/eclipse/elk/core/util/IElkProgressMonitor has been compiled by a more recent version of the Java Runtime'
+    const elk = await run('toggleElk', text)
+    assert.equal(elk, text.replace('\n', '\n!pragma layout elk\n'))
+    assert.equal(offers, 1)
+    assert.equal(await run('toggleElk', elk), text)
+    assert.equal(offers, 1, 'nothing to offer when ELK is switched off')
+    server.close()
+
+    // Windows line ends
+    assert.equal(await run('cleanLayout', text.replaceAll('\n', '\r\n')), text.replace('-r->', '-->').trimEnd() + '\r\n')
+})
+
 test('visual editor: renders, and turns actions into minimal text edits', { skip: !built && 'run the build first' }, async () => {
     const server = http.createServer((_request, response) => response.end('<svg/>'))
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
