@@ -56,12 +56,21 @@ input, select, textarea { width: 100%; margin-top: 3px; padding: 5px 7px; font: 
 textarea { resize: vertical; min-height: 90px; font-family: var(--vscode-editor-font-family, monospace); }
 .end { display: flex; gap: 6px; justify-content: flex-end; }
 #palette { width: 390px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto; padding: 12px; }
+#palette.wide { width: 470px; height: min(560px, calc(100% - 16px)); }
+.tabs { display: flex; flex-wrap: wrap; gap: 3px; margin: 8px 0 4px; }
+.tabs:empty { display: none; }
 #palette h3 { margin: 12px 0 4px; font-size: .85em; font-weight: 600; color: var(--vscode-descriptionForeground, #666); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 3px; }
 .grid button { overflow: hidden; }
 .grid span { overflow: hidden; text-overflow: ellipsis; }
-.grid small { margin-left: auto; color: var(--vscode-descriptionForeground, #666); }
-.grid.icons { grid-template-columns: 1fr; }
+.grid.tiles { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); }
+.tiles button { flex-direction: column; justify-content: flex-start; gap: 4px; padding: 6px 3px; }
+.tiles span { width: 100%; font-size: .85em; white-space: normal; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tiles img, .tiles svg { width: 38px; height: 38px; padding: 3px; object-fit: contain; border-radius: 4px; background: #fff; color: #888; }
+#gallery { width: min(760px, calc(100% - 32px)); max-height: 72%; overflow: auto; pointer-events: auto; text-align: left; }
+#gallery .grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+#gallery h3 { margin: 10px 0 2px; font-size: .85em; color: var(--vscode-descriptionForeground, #666); }
+#gallery button { border-color: var(--vscode-widget-border, var(--vscode-panel-border, #ccc)); }
 #blank { position: absolute; inset: 0; display: none; flex-direction: column; gap: 12px; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
 #blank button { pointer-events: auto; }
 </style>
@@ -72,7 +81,7 @@ textarea { resize: vertical; min-height: 90px; font-family: var(--vscode-editor-
 <div id="stage">
 <div id="progress"></div>
 <div id="canvas"><div id="paper"></div></div>
-<div id="blank"><strong>Empty diagram</strong><button id="first" class="main">Add the first element</button></div>
+<div id="blank"><strong>Empty diagram</strong><button id="first" class="main">Add the first element</button><div id="gallery"></div></div>
 <div id="over">
 <div id="hover" class="frame"></div><div id="box" class="frame"></div><div id="target" class="frame"></div>
 <svg id="line"><defs><marker id="tip-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2e8b57"/></marker></defs><line stroke="#2e8b57" stroke-width="2.5" stroke-dasharray="7 4" marker-end="url(#tip-arrow)"/></svg>
@@ -87,11 +96,13 @@ textarea { resize: vertical; min-height: 90px; font-family: var(--vscode-editor-
 const vscode = acquireVsCodeApi()
 const $ = (id) => document.getElementById(id)
 const canvas = $('canvas'), paper = $('paper'), stage = $('stage')
-const TITLES = { label: 'Label', techn: 'Technology', type: 'Type', descr: 'Description', members: 'Members (one per line)' }
-const HELP = 'Click to select, double-click to edit. Drag the blue dots to connect, drag a shape into a group to move it. Double-click the background to add.'
+const TITLES = { label: 'Label', techn: 'Technology', type: 'Type', descr: 'Description', members: 'Members (one per line)', then: 'If yes', else: 'If no', duration: 'Duration', after: 'Starts after', date: 'Date', time: 'Time',
+    who: 'Line', state: 'State', note: 'Note', address: 'Address', value: 'Value', code: 'Text', from: 'From', to: 'To' }
+const HELP = { steps: 'Click a text to select it, double-click to edit. Drag it onto another one to move it there. Double-click the background to add.',
+    shapes: 'Click to select, double-click to edit. Drag the blue dots to connect, drag a shape into a group to move it. Double-click the background to add.' }
 // 16x16 outlines
 const ART = {
-    add: 'M8 3v10M3 8h10', connect: 'M4 12L12 4M7 4h5v5', undo: 'M6 3L3 6l3 3M3 6h6a4 4 0 010 8H6', redo: 'M10 3l3 3-3 3M13 6H7a4 4 0 000 8h3',
+    add: 'M8 3v10M3 8h10', image: 'M2 3h12v10H2zM2 11l4-4 3 3 2-2 3 3M10.5 6h.01', connect: 'M4 12L12 4M7 4h5v5', undo: 'M6 3L3 6l3 3M3 6h6a4 4 0 010 8H6', redo: 'M10 3l3 3-3 3M13 6H7a4 4 0 000 8h3',
     elk: 'M2 2h4v4H2zM10 2h4v4h-4zM6 10h4v4H6zM4 6v2h8V6M8 8v2', across: 'M2 8h12M10 4l4 4-4 4', style: 'M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4l-3.7 2.1.8-4.2L2 6.4l4.2-.5z',
     tidy: 'M3 4h10M3 8h6M3 12h8', out: 'M3 8h10', in: 'M8 3v10M3 8h10', fit: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4', png: 'M8 2v8M5 7l3 3 3-3M3 13h10', text: 'M5 4L1 8l4 4M11 4l4 4-4 4',
     edit: 'M3 13l1-3 7-7 2 2-7 7z', copy: 'M5 5h8v8H5zM3 11V3h8', remove: 'M3 4h10M6 4V2h4v2M4 4l1 10h6l1-10', reverse: 'M3 5h10l-3-3M13 11H3l3 3', dashed: 'M2 8h2M7 8h2M12 8h2', up: 'M8 13V3M4 7l4-4 4 4', down: 'M8 3v10M4 9l4 4 4-4',
@@ -124,9 +135,13 @@ function button(icon, text, title, onclick, more = {}) {
 const targets = () => [...paper.querySelectorAll('[data-pick]')]
 const targetOf = (g) => g && JSON.parse(g.dataset.pick)
 /** The drawn shape of a target: the head of a participant, not its line. */
-const shapeOf = (target) => target && targets().find(g => g.dataset.pick === JSON.stringify(target) && !g.classList.contains('lifeline'))
-const itemOf = (target) => target?.alias ? model?.elements[target.alias] : model?.relations.find(r => r.line === target?.link?.line)
+function shapeOf(target) {
+    const all = target ? targets().filter(g => g.dataset.pick === JSON.stringify(target) && !g.classList.contains('lifeline')) : []
+    return all.find(g => g.localName !== 'text') ?? all[0]
+}
+const itemOf = (target) => target?.step !== undefined ? model?.steps?.find(s => s.line === target.step) : target?.alias ? model?.elements[target.alias] : model?.relations.find(r => r.line === target?.link?.line)
 const nameOf = (alias) => (model?.elements[alias]?.fields.label || alias).replace(/<[^>]*>|\\n/g, ' ').trim()
+const titleOf = (step) => (step.fields.label || step.fields.code || Object.values(step.fields).find(Boolean) || '').replace(/<[^>]*>|\\n/g, ' ').trim()
 const pairOf = (a, b) => [a, b].sort().join(' ')
 
 /** Marks what can be picked, from the attributes PlantUML writes (or the ids of versions before them). */
@@ -138,8 +153,24 @@ function mark(svg) {
         g.setAttribute('aria-label', title)
         if (!g.classList.contains('lifeline')) g.setAttribute('tabindex', '0')
     }
+    // With `hide empty description`, a state is a box and its text, without a group
+    const bare = model?.type === 'STATE' ? Object.keys(model.elements) : []
+    for (const box of bare.length ? svg.querySelectorAll('rect') : []) {
+        if (box.parentNode.matches('.entity, .cluster')) continue
+        const texts = []
+        for (let e = box.nextElementSibling; e?.localName === 'text'; e = e.nextElementSibling) texts.push(e)
+        const label = texts.map(t => t.textContent).join(' ').trim(), at = label ? bare.findIndex(alias => nameOf(alias) === label) : -1
+        if (at < 0) continue
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+        g.setAttribute('class', 'entity')
+        g.dataset.qualifiedName = g.id = bare.splice(at, 1)[0]
+        box.before(g)
+        g.append(box, ...texts)
+    }
     for (const g of svg.querySelectorAll('g.entity, g.cluster, g.participant, g.participant-lifeline, g[id^="elem_"], g[id^="cluster_"]')) {
-        const alias = (g.dataset.qualifiedName ?? g.id.replace(/^(elem|cluster)_/, '')).split('.').pop()
+        // `group.sub.name`, but a name can have a dot too
+        const parts = (g.dataset.qualifiedName ?? g.id.replace(/^(elem|cluster)_/, '')).split('.')
+        const alias = parts.map((_, i) => parts.slice(i).join('.')).find(name => model?.elements[name]) ?? parts.at(-1)
         names[g.dataset.entityUid ?? g.id] = alias
         if (g.matches('.participant-lifeline')) g.classList.add('lifeline')
         if (g.matches('.cluster, [id^="cluster_"]') || model?.elements[alias]?.container) g.classList.add('group')
@@ -148,10 +179,9 @@ function mark(svg) {
     for (const g of svg.querySelectorAll('g.link, g.message')) {
         g.classList.add('link')
         const from = names[g.getAttribute('data-entity-1') ?? g.dataset.entity1], to = names[g.getAttribute('data-entity-2') ?? g.dataset.entity2]
-        if (!from || !to) continue
         // The line in the text when PlantUML gives it (not with macros), else the rank among the arrows of the two elements
-        const pair = pairOf(from, to), between = model?.relations.filter(r => pairOf(r.from, r.to) === pair) ?? []
-        const rank = count[pair] = (count[pair] ?? -1) + 1
+        const pair = from && to && pairOf(from, to), between = model?.relations.filter(r => !pair || pairOf(r.from, r.to) === pair) ?? []
+        const rank = pair && (count[pair] = (count[pair] ?? -1) + 1)
         const found = between.find(r => r.line === Number(g.dataset.sourceLine)) ?? between[rank]
         if (!found) continue
         pick(g, { link: { from: found.from, to: found.to, line: found.line } }, `${nameOf(found.from)} to ${nameOf(found.to)}${found.fields.label ? `: ${found.fields.label}` : ''}`)
@@ -165,6 +195,37 @@ function mark(svg) {
             g.append(hit)
         }
     }
+}
+
+/** The types without shapes in their image: each text is matched with the line that has it, and the box around goes along. */
+function markSteps(svg) {
+    if (!model?.steps) return
+    const plain = (s) => s.replace(/<[^>]*>/g, '').replace(/[*_/~"-]{2,}|\\n/g, ' ').replace(/[\s ]+/g, ' ').trim()
+    const known = model.steps.map(step => ({ step, fields: Object.values(step.fields).map(plain), all: plain(Object.values(step.fields).join(' ')) }))
+    const count = {}, found = new Map(), area = (r) => r.width * r.height, whole = svg.getBoundingClientRect()
+    for (const text of svg.querySelectorAll('text')) {
+        const s = plain(text.textContent)
+        if (!s) continue
+        const exact = known.filter(k => k.fields.includes(s) || k.fields.includes(`${s}?`))
+        const among = exact.length ? exact : s.length > 1 ? known.filter(k => k.all.includes(s)) : []
+        if (!among.length) continue
+        const rank = count[s] = (count[s] ?? -1) + 1
+        found.set(text, (among[rank] ?? among.at(-1)).step.line)
+    }
+    const tag = (e, line) => {
+        e.dataset.pick = JSON.stringify({ step: line })
+        e.setAttribute('role', 'button')
+        e.setAttribute('aria-label', titleOf(itemOf({ step: line })))
+    }
+    const boxes = [...svg.querySelectorAll('rect, polygon, path, ellipse')].map(e => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width > 8 && r.height > 8 && area(r) < area(whole) * .5).sort((a, b) => area(a[1]) - area(b[1]))
+    for (const [text, line] of found) {
+        const r = text.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2
+        const box = boxes.find(([, b]) => x > b.left && x < b.right && y > b.top && y < b.bottom && b.width >= r.width - 2)?.[0]
+        tag(text, line)
+        if (box && !box.dataset.pick) tag(box, line)
+    }
+    const seen = new Set()
+    for (const g of svg.querySelectorAll('[data-pick]')) if (!seen.has(g.dataset.pick)) { seen.add(g.dataset.pick); g.setAttribute('tabindex', '0') }
 }
 
 /* ---- Overlay: frames, dots, tools ---- */
@@ -216,8 +277,8 @@ const DOTS = [[.5, 0], [1, .5], [.5, 1], [0, .5]].map(([x, y]) => {
 })
 function overlay() {
     const g = shapeOf(selected), h = !drag && !linking && !isOpen('form') && !isOpen('palette') && !same(hovered, selected) ? shapeOf(hovered) : null
-    frame($('box'), selected?.alias ? g : null)
-    frame($('hover'), hovered?.alias ? h : null)
+    frame($('box'), selected && !selected.link ? g : null)
+    frame($('hover'), hovered && !hovered.link ? h : null)
     for (const t of targets()) {
         const target = targetOf(t)
         t.classList.toggle('selected', !!target.link && same(target, selected))
@@ -237,12 +298,18 @@ const say = (text) => { $('status').textContent = text }
 function select(target, tell = true) {
     const item = itemOf(target)
     selected = target && (item || target.alias) ? target : null
+    const canIcon = (model?.providers ?? []).length && item && !item.implicit
     const tools = $('tools')
     tools.replaceChildren()
     if (selected?.alias) {
         tools.append(button('edit', 'Edit', 'Edit (Enter)', () => openEdit()), button('connect', 'Connect', 'Connect to another element (C)', () => link(selected.alias)))
         if (item?.container) tools.append(button('add', 'Add inside', 'Add an element in this group (A)', () => openPalette()))
-        else if (item && !item.implicit) tools.append(button('copy', '', 'Duplicate (Ctrl+D)', () => act('duplicate', selected)))
+        if (canIcon && !item.container) tools.append(button('image', 'Icon', 'Choose an icon', () => openPalette({ icon: selected.alias })))
+        if (item && !item.implicit && !item.container) tools.append(button('copy', '', 'Duplicate (Ctrl+D)', () => act('duplicate', selected)))
+    } else if (selected?.step !== undefined) {
+        tools.append(button('edit', 'Edit', 'Edit (Enter)', () => openEdit()))
+        if (model.palettes.length) tools.append(button('add', 'Add', model.tree ? 'Add a topic below or after (A)' : 'Add after this one (A)', () => openPalette()))
+        tools.append(button('up', '', 'Move up', () => act('step', { ...selected, change: 'up' })), button('down', '', 'Move down', () => act('step', { ...selected, change: 'down' })))
     } else if (selected) {
         tools.append(button('edit', 'Edit', 'Edit (Enter)', () => openEdit()), button('reverse', '', 'Reverse the direction (R)', () => change('reverse')))
         if (item.dashed !== undefined) tools.append(button('dashed', '', 'Solid or dashed line', () => change('dashed')))
@@ -250,12 +317,12 @@ function select(target, tell = true) {
     }
     if (selected) tools.append(button('text', '', 'Show in the text', () => send('text', selected)), button('remove', '', 'Delete (Del)', remove))
     if (selected && tell) send('reveal', selected)
-    say(!selected ? HELP : selected.alias ? `${item?.kind ?? ''} ${nameOf(selected.alias)}`.trim() : `${nameOf(selected.link.from)} to ${nameOf(selected.link.to)}`)
+    say(!selected ? HELP[model?.steps ? 'steps' : 'shapes'] : item?.fields && selected.step !== undefined ? titleOf(item) : selected.alias ? `${item?.kind ?? ''} ${nameOf(selected.alias)}`.trim() : `${nameOf(selected.link.from)} to ${nameOf(selected.link.to)}`)
     overlay()
 }
 const act = (type, more) => { closeAll(); send(type, more) }
 const change = (what) => act('link', { link: selected.link, change: what })
-const remove = () => { const gone = selected; select(null); act('remove', gone) }
+const remove = () => { const gone = selected; select(null); gone.step !== undefined ? act('step', { ...gone, change: 'remove' }) : act('remove', gone) }
 
 /* ---- Forms ---- */
 
@@ -288,7 +355,8 @@ function openForm({ title, fields, extra = [], ok, done, at }) {
     $('palette').style.display = $('tools').style.display = 'none'
     form.replaceChildren(el('h2', { id: 'form-title', textContent: title }))
     for (const [name, value] of Object.entries(fields)) {
-        inputs[name] = el(name === 'members' ? 'textarea' : 'input', { value, name, spellcheck: false })
+        const known = model.choices?.[name]
+        inputs[name] = known ? Object.assign(choice([...(name === 'after' ? [['', 'Nothing']] : []), ...known.map(k => [k, k])], value || (name === 'who' ? known[0] : '')), { name }) : el(name === 'members' ? 'textarea' : 'input', { value, name, spellcheck: false })
         form.append(labelled(TITLES[name] ?? name, inputs[name]))
     }
     form.append(...extra, el('div', { className: 'end' }, button('', 'Cancel', 'Cancel (Esc)', closeAll), el('button', { type: 'submit', className: 'main', textContent: ok })))
@@ -296,19 +364,21 @@ function openForm({ title, fields, extra = [], ok, done, at }) {
         e.preventDefault()
         const values = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]))
         if (done(values) !== false) closeAll()
-        else inputs.label.focus()
+        else Object.values(inputs)[0].focus()
     }
     place(form, at)
     overlay()
     Object.values(inputs)[0].focus()
-    Object.values(inputs)[0].select()
+    Object.values(inputs)[0].select?.()
 }
 function openEdit() {
     const target = selected, item = itemOf(target)
     if (!item) return target && send('set', { alias: target.alias })
     const at = rectOf(shapeOf(target))
+    if (target.step !== undefined) return openForm({ title: titleOf(item), fields: item.fields, ok: 'Save', at, done: values => filled(values) ? send('step', { ...target, values }) : false })
     if (target.link) {
-        return openForm({ title: `${nameOf(target.link.from)} to ${nameOf(target.link.to)}`, fields: item.fields, ok: 'Save', at, done: values => send('link', { link: target.link, values }) })
+        const arrow = arrowPicker(item.arrow)
+        return openForm({ extra: [arrow], title: `${nameOf(target.link.from)} to ${nameOf(target.link.to)}`, fields: item.fields, ok: 'Save', at, done: values => send('link', { link: target.link, values, ...(arrow.control.value !== item.arrow ? { arrow: arrow.control.value } : {}) }) })
     }
     const palette = model.palettes.find(p => [...p.kinds, ...p.groups].some(k => k.kind === item.kind))
     const kinds = palette && !item.implicit && choice((item.container ? palette.groups : palette.kinds).map(k => [k.kind, k.kind.replace(/_/g, ' ')]), item.kind)
@@ -323,67 +393,116 @@ function openEdit() {
 const centre = () => ({ left: stage.clientWidth / 2 - 195, right: stage.clientWidth / 2 - 195, top: 24, bottom: 24, width: 0, height: 0 })
 const point = (e) => { const s = stage.getBoundingClientRect(), x = e.clientX - s.left, y = e.clientY - s.top; return { left: x, right: x, top: y, bottom: y, width: 0, height: 0 } }
 
-let searchTimer, showIcons
-/** What to add: `parent` is the group it goes in, `from` the element it is connected to. */
-function openPalette({ parent, from, at = $('add').isConnected && !model?.empty ? rectOf($('add')) : centre() } = {}) {
+/** Fields of a new element, step or relation: the first one must not be empty. */
+const filled = (values) => !Object.keys(values).length || Object.values(values)[0].trim() !== ''
+const picker = (text, options, value) => labelled(text, choice(options, value)) // .control is the list
+const arrowPicker = (value) => { const all = Object.entries(model.arrows ?? {}); if (value && !model.arrows?.[value]) all.unshift([value, value]); return picker('Arrow', all.map(([v, t]) => [v, v === t || /\w{3}/.test(v) ? t : `${t}   ${v}`]), value ?? all[0]?.[0]) }
+
+/** Kind of C4 element a service usually is. */
+const guess = (service) => /sql|\bdb|db\b|dynamo|mongo|redis|cache|aurora|\brds|database|spanner|bigtable|firestore|memorystore|storage|\bs3\b/i.test(service) ? 'ContainerDb'
+    : /queue|\bsqs|\bsns|kafka|rabbit|pub\/sub|\bbus\b|event hub|kinesis/i.test(service) ? 'ContainerQueue' : 'Container'
+
+let searchTimer, show, tab = ''
+/**
+ * What to add: `parent` is the group it goes in, `from` the element it is connected to, `step` the line it follows.
+ * With `icon`, only an icon is chosen, for that element.
+ */
+function openPalette({ parent, from, step = selected?.step, icon, at = $('add').isConnected && !model?.empty ? rectOf($('add')) : centre() } = {}) {
     if (!model?.palettes.length) return say('Elements of this type of diagram are added in the text.')
     remember()
-    parent ??= selected?.alias && itemOf(selected)?.container ? selected.alias : undefined
-    const pop = $('palette'), body = el('div'), search = el('input', { type: 'search', placeholder: 'Search a shape or an icon: database, s3, kafka...', spellcheck: false })
-    search.setAttribute('aria-label', 'Search a shape or an icon')
+    // In the selected group, or next to the selected element
+    const near = from ? { alias: from } : selected
+    if (near?.alias) parent ??= itemOf(near)?.container && !from ? near.alias : itemOf(near)?.parent
+    const pop = $('palette'), body = el('div'), search = el('input', { type: 'search', spellcheck: false }), tabs = el('div', { className: 'tabs' })
+    const providers = model.providers ?? []
+    let current = icon ? tab || model.cloud || providers[0]?.lib : tab || (model.empty ? '' : model.cloud) || '', category = ''
+    if (!providers.some(p => p.lib === current)) current = icon ? 'awslib14' : ''
+    search.placeholder = providers.length ? 'Search a shape, a cloud service, a logo...' : 'Search'
+    search.setAttribute('aria-label', search.placeholder)
     $('form').style.display = $('tools').style.display = 'none'
-    pop.replaceChildren(el('h2', { textContent: from ? `Add, connected to ${nameOf(from)}` : parent ? `Add in ${nameOf(parent)}` : 'Add an element' }), search, body)
-    const next = ({ kind, fields, icon, group, name = kind }) => {
-        const groups = groupsFor(), where = choice(groups, parent)
+    const where = step !== undefined && itemOf({ step }) ? ` after "${titleOf(itemOf({ step }))}"` : parent ? ` in ${nameOf(parent)}` : ''
+    pop.replaceChildren(el('h2', { textContent: icon ? `Icon of ${nameOf(icon)}` : from ? `Add, connected to ${nameOf(from)}` : `Add${where}` }), search, tabs, body)
+
+    const next = ({ kind, fields, values = {}, id, group, name = kind }) => {
+        if (icon) return act('icon', { alias: icon, icon: id })
+        if (model.steps) {
+            const typed = Object.fromEntries(fields.map(f => [f, values[f] ?? '']))
+            const add = (values) => filled(values) ? send('addStep', { kind, values, ...(step === undefined ? {} : { step }) }) : false
+            return fields.length ? openForm({ title: `New: ${name}`, fields: typed, ok: 'Add', at, done: add }) : (closeAll(), add({}))
+        }
+        const groups = groupsFor(), inside = picker('Group', groups, parent), arrow = from && Object.keys(model.arrows ?? {}).length > 1 ? arrowPicker() : null, link = el('input', { spellcheck: false })
+        // In a C4 diagram, an icon goes on any kind of element
+        const kinds = id && !group && model.isC4 ? picker('Kind', model.palettes[0].kinds.map(k => [k.kind, k.kind.replace(/_/g, ' ')]), guess(name)) : null
         openForm({
-            title: `New ${name.replace(/_/g, ' ')}`, fields: Object.fromEntries(fields.map(f => [f, ''])), ok: 'Add', at,
-            extra: groups.length > 1 ? [labelled('Group', where)] : [],
-            done: values => values.label.trim() ? send('add', { kind, icon, group, values, from, ...(where.value ? { parent: where.value } : {}) }) : false,
+            title: `New ${name.replace(/_/g, ' ')}`, fields: Object.fromEntries(fields.map(f => [f, values[f] ?? ''])), ok: 'Add', at,
+            extra: [...(kinds ? [kinds] : []), ...(groups.length > 1 ? [inside] : []), ...(arrow ? [arrow, labelled('Text on the arrow', link)] : [])],
+            done: typed => filled(typed) ? send('add', { kind: kinds ? kinds.control.value : kind, icon: id, group, values: typed, from, ...(arrow ? { arrow: arrow.control.value, link: link.value } : {}), ...(inside.control.value ? { parent: inside.control.value } : {}) }) : false,
         })
     }
-    const section = (title, items, small) => items.length ? [el('h3', { textContent: title }), el('div', { className: `grid${small ? ' icons' : ''}` }, ...items)] : []
+    const section = (title, items, style = '') => items.length ? [el('h3', { textContent: title }), el('div', { className: `grid ${style}` }, ...items)] : []
     const entry = (k, group) => {
-        const b = button(group ? 'group' : artOf(k.kind), '', k.kind.replace(/_/g, ' '), () => next({ ...k, group }))
-        b.append(el('span', { textContent: k.kind.replace(/_/g, ' ') }))
+        const name = k.kind.replace(/_/g, ' '), b = button(group ? 'group' : model.steps ? 'text' : artOf(k.kind), '', name, () => next({ ...k, group }))
+        b.append(el('span', { textContent: name }))
         return b
     }
-    const shapes = (query) => model.palettes.flatMap(p => [[p.title, p.kinds, false], [`${p.title}: groups`, p.groups, true]].flatMap(([title, kinds, group]) =>
-        section(title, kinds.filter(k => `${k.kind}${group ? ' group' : ''}`.toLowerCase().replace(/_/g, ' ').includes(query)).map(k => entry(k, group)))))
-    const canIcon = /^DESCRIPTION$/.test(model.type) || model.empty
-    showIcons = ({ icons, query }) => {
-        if (query !== search.value.trim()) return
-        const techn = icons.map(({ id, name, lib }) => {
-            const b = button('', '', `${name} (${lib})`, () => next({ icon: id, name, fields: ['label', 'techn'] }))
-            b.append(el('span', { textContent: name.replace(/_/g, ' ') }), el('small', { textContent: lib }))
-            return b
-        })
-        body.replaceChildren(...shapes(query.toLowerCase()), ...section('Icons', techn, true))
-        if (!body.children.length) body.append(el('p', { textContent: 'Nothing found.' }))
+    const shapes = (query) => icon ? [] : model.palettes.flatMap(p => [[p.title, p.kinds, false], [`${p.title}: groups`, p.groups, true]].flatMap(([title, kinds, group]) =>
+        section(title, kinds.filter(k => `${k.kind}${group ? ' group' : ''} ${p.title}`.toLowerCase().replace(/_/g, ' ').includes(query)).map(k => entry(k, group)))))
+    const tile = (group) => ({ id, name, lib, title, picture }) => {
+        const b = button('', '', `${title} (${lib})`, () => next({ id, name, group, fields: ['label', ...(group ? [] : ['techn'])], values: { label: name, techn: name } }))
+        const image = picture ? el('img', { src: picture, alt: '' }) : art(group ? 'group' : 'box')
+        b.dataset.icon = id
+        b.append(image, el('span', { textContent: name }))
+        return b
     }
-    search.oninput = () => {
+    const load = () => {
         const query = search.value.trim()
         clearTimeout(searchTimer)
-        showIcons({ icons: [], query })
-        if (query && canIcon) searchTimer = setTimeout(() => send('search', { query }), 120)
+        for (const t of tabs.children) t.setAttribute('aria-pressed', String(t.dataset.lib === current))
+        if (!current) body.replaceChildren(...shapes(query.toLowerCase()))
+        if (current && !query) return send('browse', { lib: current, category })
+        if (query && providers.length) searchTimer = setTimeout(() => send('search', { query, lib: current }), 120)
+        else if (!body.children.length) body.append(el('p', { textContent: 'Nothing found.' }))
     }
+    show = ({ asked, icons, groups, shapes: named, categories }) => {
+        if ((asked.query ?? '') !== search.value.trim() || (asked.lib ?? '') !== current || (asked.category ?? '') !== (asked.query ? '' : category)) return
+        const filter = categories.length ? choice([['', 'Most used'], ...categories.map(c => [c.id, c.title]), ['all', 'Everything']], category) : null
+        if (filter) { filter.setAttribute('aria-label', 'Category'); filter.onchange = () => { category = filter.value; load() } }
+        body.replaceChildren(...(filter ? [filter] : []), ...(current ? [] : shapes(asked.query.toLowerCase())),
+            ...section(asked.query ? 'Icons' : 'Services', icons.map(tile(false)), 'tiles'),
+            ...(icon ? [] : section('Groups', [...groups.map(tile(true)), ...named.map(name => { const b = button('group', '', name, () => next({ kind: 'rectangle', group: true, name, fields: ['label'], values: { label: name } })); b.append(el('span', { textContent: name })); return b })])))
+        if (!body.querySelector('button')) body.append(el('p', { textContent: 'Nothing found.' }))
+    }
+    if (providers.length) tabs.append(...(icon ? [] : [{ lib: '', title: 'Shapes' }]).concat(providers).map(({ lib, title }) => {
+        const b = button('', title, title, () => { current = tab = lib; category = ''; load(); search.focus() })
+        b.dataset.lib = lib
+        return b
+    }))
+    search.oninput = load
     search.onkeydown = e => {
         if (e.key === 'Enter') body.querySelector('button')?.click()
         else if (e.key === 'ArrowDown') { e.preventDefault(); body.querySelector('button')?.focus() }
     }
     pop.onkeydown = e => {
         const all = [...body.querySelectorAll('button')], i = all.indexOf(document.activeElement)
-        const to = i < 0 ? undefined : all[i + ({ ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key] ?? 0)]
-        if (/^Arrow/.test(e.key) && i >= 0) { e.preventDefault(); (to ?? search).focus() }
+        if (!/^Arrow/.test(e.key) || i < 0) return
+        e.preventDefault()
+        // Up and down follow the rows of the grid
+        const r = all[i].getBoundingClientRect(), down = e.key === 'ArrowDown' ? 1 : -1
+        const row = /Up|Down/.test(e.key) && all.filter(b => (b.getBoundingClientRect().top - r.top) * down > 4)
+            .sort((a, b) => { const [p, q] = [a, b].map(x => x.getBoundingClientRect()); return Math.abs(p.top - r.top) - Math.abs(q.top - r.top) || Math.abs(p.left - r.left) - Math.abs(q.left - r.left) })[0]
+        ;((/Up|Down/.test(e.key) ? row : all[i + (e.key === 'ArrowRight' ? 1 : -1)]) ?? search).focus()
     }
-    body.replaceChildren(...shapes(''))
+    pop.classList.toggle('wide', !!providers.length)
+    load()
     place(pop, at)
     overlay()
     search.focus()
 }
 /** Asks the label of a new relation. */
 function openLink(from, to, at, after) {
-    openForm({ title: `${nameOf(from)} to ${nameOf(to)}`, fields: { label: '', ...(model.isC4 ? { techn: '' } : {}) }, ok: 'Connect', at,
-        done: values => send('connect', { from, to, values, ...(after === undefined ? {} : { after }) }) })
+    const arrow = arrowPicker()
+    openForm({ extra: [arrow], title: `${nameOf(from)} to ${nameOf(to)}`, fields: { label: '', ...(model.isC4 ? { techn: '' } : {}) }, ok: 'Connect', at,
+        done: values => send('connect', { from, to, values, arrow: arrow.control.value, ...(after === undefined ? {} : { after }) }) })
 }
 /** Connects without dragging: the next element picked is the end. */
 function link(alias) {
@@ -400,7 +519,9 @@ function link(alias) {
 function pickAt(x, y) {
     const g = document.elementsFromPoint(x, y).find(e => paper.contains(e) && e.closest('[data-pick]'))?.closest('[data-pick]')
     if (g && !g.classList.contains('group')) return g
-    return targets().find(t => !t.matches('.group, .link, .lifeline') && (r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)(t.getBoundingClientRect())) ?? g
+    const inside = targets().filter(t => !t.matches('.group, .link, .lifeline') && (r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)(t.getBoundingClientRect()))
+    const area = (t) => { const r = t.getBoundingClientRect(); return r.width * r.height }
+    return inside.sort((a, b) => area(a) - area(b))[0] ?? g
 }
 const start = (e, more) => { drag = { x: e.clientX, y: e.clientY, on: false, ...more } }
 
@@ -420,13 +541,19 @@ canvas.addEventListener('pointerdown', e => {
         const above = messages.filter(t => t.getBoundingClientRect().bottom < e.clientY).at(-1)
         const after = above ? targetOf(above).link.line : messages.length ? targetOf(messages[0]).link.line - 1 : undefined
         start(e, { alias: target.alias, after })
-    } else if (!target) start(e, { pan: [canvas.scrollLeft, canvas.scrollTop] })
+    } else if (target?.step !== undefined) start(e, { step: target.step })
+    else if (!target) start(e, { pan: [canvas.scrollLeft, canvas.scrollTop] })
 })
 /** What dropping here does: { text, run, g } */
 function dropAt(e) {
-    const { alias, dot, after } = drag
+    const { alias, dot, after, step: drag0 } = drag
     const g = pickAt(e.clientX, e.clientY), over = targetOf(g)
     if (!canvas.contains(document.elementFromPoint(e.clientX, e.clientY))) return
+    if (drag.step !== undefined) {
+        const to = itemOf(over), item = itemOf(drag)
+        if (!to || (to.line >= item.line && to.line <= item.end)) return
+        return { g: shapeOf(over), text: `Move ${model.tree ? 'under' : 'after'} ${titleOf(to)}`, run: () => send('step', { step: drag0, change: 'move', target: to.line }) }
+    }
     if (over?.link) return dropAtBackground(e)
     if (!over) return dropAtBackground(e)
     if (over.alias === alias) return dot && model.type !== 'DESCRIPTION' ? { g, text: 'Connect to itself', run: () => openLink(alias, alias, point(e)) } : undefined
@@ -582,7 +709,11 @@ $('first').onclick = () => openPalette()
 $('back').onclick = () => act('undo')
 
 window.addEventListener('message', ({ data }) => {
-    if (data.icons) return isOpen('palette') && showIcons?.(data)
+    if (data.asked) return isOpen('palette') && show?.(data)
+    if (data.pictures) {
+        for (const b of document.querySelectorAll('[data-icon]')) if (data.pictures[b.dataset.icon]) b.querySelector('svg, img').replaceWith(el('img', { src: data.pictures[b.dataset.icon], alt: '' }))
+        return
+    }
     document.body.classList.toggle('busy', !!data.busy)
     if (data.busy) return
     if (data.model) model = data.model
@@ -591,14 +722,16 @@ window.addEventListener('message', ({ data }) => {
     $('fix').style.display = data.line ? '' : 'none'
     $('fix').onclick = () => send('text', { line: data.line })
     stage.classList.toggle('stale', !!data.error) // keep the last good image while the text is broken
-    const blank = !data.error && !data.svg
+    const blank = !data.error && !data.svg && !data.image
     $('blank').style.display = blank ? 'flex' : 'none'
+    if (blank) gallery()
     if (blank) { paper.replaceChildren(); fitted = true }
     for (const id of ['elk', 'style', 'across']) $(id).setAttribute('aria-pressed', String(!!model?.[id]))
-    const boxes = !model || /^(DESCRIPTION|CLASS|STATE)$/.test(model.type)
+    const boxes = !model || /^(DESCRIPTION|CLASS|STATE)$/.test(model.type) && !model.steps
     for (const id of ['elk', 'across', 'tidy']) $(id).disabled = !boxes
     if (model?.elk && !model.across) $('across').disabled = true // ELK ignores it
     $('add').disabled = !model?.palettes.length
+    if (data.image) { paper.replaceChildren(el('img', { src: data.image, alt: 'Diagram' })); return select(null, false) }
     if (!data.svg) return data.error ? overlay() : select(null, false)
     const parsed = new DOMParser().parseFromString(data.svg, 'image/svg+xml')
     if (parsed.documentElement.nodeName !== 'svg') return
@@ -606,6 +739,7 @@ window.addEventListener('message', ({ data }) => {
     const focused = targetOf(document.activeElement?.closest?.('[data-pick]')), whole = fitted // a diagram that was entirely visible stays so
     hovered = null
     paper.replaceChildren(document.importNode(parsed.documentElement, true))
+    markSteps(paper.firstElementChild)
     if (whole) fit()
     else setZoom(zoom)
     const still = (t) => t && targets().some(g => same(targetOf(g), t))
@@ -615,6 +749,18 @@ window.addEventListener('message', ({ data }) => {
     if (!open && (focused || data.select) && still(wanted)) shapeOf(wanted)?.focus({ preventScroll: !data.select })
     if (data.select && !open) shapeOf(wanted)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 })
+/** An empty diagram starts from a template of any type. */
+function gallery() {
+    const groups = {}
+    for (const t of model?.templates ?? []) (groups[t.title.split(' - ')[0]] ??= []).push(t)
+    $('gallery').replaceChildren(...Object.entries(groups).flatMap(([title, all]) => [el('h3', { textContent: title }), el('div', { className: 'grid' }, ...all.map(t => {
+        const b = button('', '', t.description, () => act('template', { name: t.name }))
+        b.append(el('span', { textContent: t.title.split(' - ').slice(1).join(' - ') }))
+        return b
+    }))]))
+    $('gallery').style.display = model?.templates ? '' : 'none'
+    $('first').previousElementSibling.textContent = model?.templates ? 'Empty diagram: add an element, or start from a template' : 'Empty diagram'
+}
 canvas.tabIndex = -1
 select(null)
 send('ready')

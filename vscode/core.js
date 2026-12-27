@@ -76,6 +76,9 @@ const blankComments = (text) => text
     .replace(/\/'[\s\S]*?'\//g, c => c.replace(/[^\n]/g, ' '))
     .replace(/^[ \t]*'.*$/gm, c => ' '.repeat(c.length))
 
+/** One level of indentation, as the text already has it outside <style>. */
+const stepOf = (lines) => lines.join('\n').replace(/^[ \t]*<style>[\s\S]*?<\/style>/gm, '').match(/^([ \t]+)\S/m)?.[1] ?? '\t'
+
 class Catalog {
     constructor(data) {
         this.libs = data.libs
@@ -462,4 +465,4 @@ function change(before, after) {
     return { from, to: before.length - to, text: after.slice(from, after.length - to) }
 }
 
-module.exports = { STYLE, toggleElk, toggleStyle, cleanLayout, change, Catalog, DEFAULT_LIBRARIES, blockAt, blocks, includeOffset, splitArgs, paramsOf, paramName, callSnippet, iconSnippet, iconInsertion, expand, bestSignature, blankComments, isContainer, callAt, activeParameter, lint }
+module.exports = { STYLE, stepOf, toggleElk, toggleStyle, cleanLayout, change, Catalog, DEFAULT_LIBRARIES, blockAt, blocks, includeOffset, splitArgs, paramsOf, paramName, callSnippet, iconSnippet, iconInsertion, expand, bestSignature, blankComments, isContainer, callAt, activeParameter, lint }

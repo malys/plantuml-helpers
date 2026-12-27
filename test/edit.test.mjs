@@ -126,3 +126,28 @@ test('direction of the diagram', () => {
     assert.equal(edit.isAcross(edit.toggleAcross(plain)), true)
     assert.equal(edit.toggleAcross(edit.toggleAcross(plain)), plain)
 })
+
+test('elements without alias are found, and get one when they change', () => {
+    const text = '@startuml\npackage "Some Services" {\n  [First Component]\n}\nactor "Bob Smith"\n[First Component] --> (Use it now)\n"Bob Smith" --> [First Component] : asks\n@enduml'
+    const diagram = parse(text)
+    assert.deepEqual([...diagram.elements.keys()], ['Some Services', 'First Component', 'Bob Smith'])
+    assert.deepEqual(diagram.relations.map(r => [r.from, r.to]), [['First Component', 'Use it now'], ['Bob Smith', 'First Component']])
+    assert.equal(edit.bracketKind(diagram, 'Use it now'), 'usecase')
+    const named = edit.named(text, catalog, 'First Component')
+    assert.equal(named.alias, 'first_component')
+    assert.equal(named.text, text.replace('[First Component]\n}', '[First Component] as first_component\n}').replace('[First Component] -->', 'first_component -->').replace('--> [First Component]', '--> first_component'))
+})
+
+test('changes the icon of an element and the end of an arrow', () => {
+    const set = (text, alias, name) => edit.setIcon(text, catalog, parse(text).elements.get(alias), icon(name))
+    assert.match(set(c4, 'api', 'redis'), /!include <logos\/redis>[\s\S]*Container\(api, "API \(v1\), main", "Go", \$sprite="redis"\) ' keep me/)
+    assert.match(set(plain, 'd', 'redis'), /\tdatabase "<\$redis>\\nData" as d/)
+    const arrow = (text, to) => edit.setArrow(text, catalog, parse(text).relations[0], to)
+    assert.match(arrow(plain, '..>'), /^u \.\.> d : reads$/m)
+    assert.match(arrow(c4, 'BiRel'), /^BiRel\(u, api, "Uses"\)$/m)
+})
+
+test('new lines take the indentation of the diagram, not the one of its style', () => {
+    const styled = plain.replace('@startuml\n', '@startuml\n<style>\nelement {\n  RoundCorner 8\n}\n</style>\n')
+    assert.match(edit.addElement(styled, catalog, { shape: 'node', label: 'New', parent: 'g' }), /^\tnode "New" as new\w*$/m)
+})

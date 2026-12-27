@@ -58,11 +58,14 @@ If someone replaced the image in the meantime, nothing is overwritten: you choos
 
 **PlantUML Helpers: Open Visual Editor** (icon at the top right of a `.puml` file) shows the diagram as PlantUML really draws it, and you edit on it:
 
-* **Add** (`A`, or double-click the background): search a shape or one of the 20,000 icons, type its name, done. The shapes offered fit the diagram: C4, architecture, sequence, class or state.
-* **Edit** (double-click, or `Enter`): one small form next to the shape with its label, technology, description, members, kind and group.
+* **Start** from a gallery: an empty file shows the templates for C4, clouds, UML, security, AI, projects and data.
+* **Add** (`A`, or double-click the background): search a shape or one of the 20,000 icons, type its name, done. The shapes offered fit the diagram.
+* **Choose a cloud service by its picture**: tabs for AWS, Azure, Google Cloud, Kubernetes and technology logos, with the services people use most first, then every category. In a C4 diagram the icon goes on a C4 element of the right kind (PostgreSQL becomes a `ContainerDb`), and the `!include` lines are added for you.
+* **Edit** (double-click, or `Enter`): one small form next to the shape with its label, technology, description, members, kind and group. *Icon* changes the picture of an existing element.
 * **Connect**: drag a blue dot of a shape to another one. Drop it on the background to create a new element, already connected. With the keyboard: `C`, choose the other shape, `Enter`.
 * **Move**: drag a shape into a group, or out of it. In a sequence diagram, drag from one lifeline to another to insert a message exactly there; the arrows of the small toolbar move it up or down.
-* **Arrows**: click one to reverse it (`R`), make it dashed, edit or delete it (`Del`).
+* **Arrows**: click one to choose its kind (inheritance, composition, crow's foot, `BiRel`...), reverse it (`R`), make it dashed, edit or delete it (`Del`).
+* **Every type of diagram**: C4, architecture, cloud, ArchiMate, use case, class, object, entity relationship, state and sequence are edited by shape. Activity, mind map, work breakdown, Gantt, timing, network, mockup, JSON, YAML, Chen, EBNF and regular expressions are edited by step: click one to change it, add the next one, or drag it elsewhere. Other types show their image next to the text.
 * **Quality in one click**: *Clean lines* (ELK), *Modern style*, *Left to right*, *Tidy* (removes manual directions that harm the layout), and *PNG*.
 * **View**: `Ctrl`+wheel to zoom, drag the background to move, `Ctrl+0` to see everything. `Ctrl+Z`, `Ctrl+Y` and `Ctrl+D` undo, redo and duplicate.
 
