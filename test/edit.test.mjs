@@ -81,3 +81,48 @@ test('moves elements in and out of containers', () => {
     assert.equal(edit.moveElement(plain, catalog, 'g', 'g'), null)
     assert.equal(edit.moveElement(plain, catalog, 'u', undefined), null)
 })
+
+const at = (text, line) => parse(text).relations.find(r => r.line === line)
+
+test('sequence diagrams: order, undeclared participants and dashes', () => {
+    const text = '@startuml\nactor User as u\nu->web++: login\nweb -> auth : check\nauth --> web\n@enduml'
+    assert.deepEqual(parse(text).relations.map(r => [r.from, r.to, r.fields.label]), [['u', 'web', 'login'], ['web', 'auth', 'check'], ['auth', 'web', '']])
+    assert.deepEqual(edit.implicit(parse(text)), ['web', 'auth'])
+    // Declaring the last one alone would put it first
+    assert.match(edit.declare(text, catalog, 'auth', 'participant'), /as u\nparticipant web\nparticipant auth\nu->web/)
+    assert.match(edit.addRelation(text, catalog, { from: 'web', to: 'u', label: 'wait', after: 2, arrow: '->' }), /login\nweb -> u : wait\nweb -> auth/)
+    assert.deepEqual(edit.shift(text, catalog, at(text, 3), 1).text.split('\n').slice(2, 5), ['u->web++: login', 'auth --> web', 'web -> auth : check'])
+    assert.equal(edit.shift(text, catalog, at(text, 2), -1), null)
+    const dashed = edit.toggleDashed(text, catalog, at(text, 3), true)
+    assert.equal(dashed.split('\n')[3], 'web --> auth : check')
+    assert.equal(edit.toggleDashed(dashed, catalog, at(dashed, 3), true), text)
+})
+
+test('class diagrams: members, cardinalities, dots', () => {
+    const text = '@startuml\nclass Order {\n  +id: int\n  +total()\n}\nclass Customer\nCustomer "1" *-- "0..*" Order : places\n@enduml'
+    const { elements, relations } = parse(text)
+    assert.deepEqual([...elements.keys()], ['Order', 'Customer'])
+    assert.deepEqual([elements.get('Order').container, elements.get('Order').members], [false, '+id: int\n+total()'])
+    assert.match(edit.setFields(text, catalog, elements.get('Order'), { members: '+id: int\n+close()' }), /Order \{\n  \+id: int\n  \+close\(\)\n\}\nclass Customer/)
+    assert.match(edit.setFields(text, catalog, elements.get('Customer'), { label: 'Client', members: '+name' }), /class "Client" as Customer \{\n  \+name\n\}/)
+    assert.equal(edit.toggleDashed(text, catalog, relations[0]).split('\n')[6], 'Customer "1" *.. "0..*" Order : places')
+})
+
+test('turns relations round, C4 included', () => {
+    assert.match(edit.reverse(c4, catalog, parse(c4).relations[0]), /Rel\(api, u, "Uses"\)/)
+    assert.match(edit.reverse(plain, catalog, parse(plain).relations[0]), /^d --> u : reads$/m)
+})
+
+test('changes the kind, copies, and keeps the rest', () => {
+    // A person has no technology
+    assert.match(edit.setKind(c4, catalog, parse(c4).elements.get('api'), 'Person', []), /\tPerson\(api, "API \(v1\), main"\) ' keep me/)
+    assert.match(edit.setKind(plain, catalog, parse(plain).elements.get('d'), 'queue', []), /\tqueue "Data" as d/)
+    const copy = edit.duplicate(plain, catalog, 'd')
+    assert.equal(copy.alias, 'd2')
+    assert.match(copy.text, /\tdatabase "Data" as d\n\tdatabase "Data" as d2\n\}/)
+})
+
+test('direction of the diagram', () => {
+    assert.equal(edit.isAcross(edit.toggleAcross(plain)), true)
+    assert.equal(edit.toggleAcross(edit.toggleAcross(plain)), plain)
+})

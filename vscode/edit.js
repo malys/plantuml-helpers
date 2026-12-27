@@ -2,10 +2,24 @@
 'use strict'
 const core = require('./core.js')
 
-const REGEX_ARROW = /^[ \t]*(\w+)[ \t]+(?:<\|?|\*|o)?[-.]+(?:\[[^\]]*\]|left|right|up|down|[lrud])?[-.]*(?:\|?>|\*|o)?[ \t]+(\w+)[ \t]*(?::[ \t]*(.*))?$/
-const REGEX_PLAIN = /^([ \t]*\w+[ \t]+)"([^"]*)"([ \t]+as[ \t]+(\w+)\b.*)$/
+const KEYWORDS = 'actor|agent|artifact|boundary|card|cloud|collections|component|control|database|entity|file|folder|frame|hexagon|interface|node|package|participant|person|process|queue|rectangle|stack|storage|usecase|state|class|abstract class|abstract|enum|object'
+/** Their braces hold members, not other elements. */
+const WITH_MEMBERS = /^(?:class|abstract class|abstract|enum|object|interface|entity)$/
+const REGEX_PLAIN = [
+    /^([ \t]*)(?<kind>abstract class|\w+)[ \t]+"(?<label>[^"]*)"[ \t]+as[ \t]+(?<alias>\w+)\b(?<rest>.*)$/,
+    new RegExp(`^([ \\t]*)(?<kind>${KEYWORDS})[ \\t]+(?<alias>\\w+)[ \\t]+as[ \\t]+"(?<label>[^"]*)"(?<rest>.*)$`),
+    new RegExp(`^([ \\t]*)(?<kind>${KEYWORDS})[ \\t]+(?<label>\\w+)[ \\t]+as[ \\t]+(?<alias>\\w+)\\b(?<rest>.*)$`),
+    new RegExp(`^([ \\t]*)(?<kind>${KEYWORDS})[ \\t]+(?<alias>\\w+)(?<rest>(?:[ \\t]*(?:[#<{]|order\\b|extends\\b|implements\\b).*)?[ \\t]*)$`),
+    /^([ \t]*)\[(?<label>[^\]]+)\][ \t]+as[ \t]+(?<alias>\w+)\b(?<rest>.*)$/,
+    /^([ \t]*)\[(?<alias>\w+)\](?<rest>[ \t]*(?:[#<].*)?)$/,
+]
+const END = String.raw`\w+|\[\w+\]`, CARDINALITY = String.raw`(?:"[^"]*"[ \t]*)?`
+const REGEX_ARROW = new RegExp(String.raw`^(?<indent>[ \t]*)(?<from>${END})(?<gap>[ \t]*)(?<near>${CARDINALITY})`
+    + String.raw`(?<arrow>(?:[<|*#}+^\\/]|(?<=[\s}|])[ox])*[-.=~]+(?:\[[^\]]*\])?(?:left|right|up|down|[lrud](?=[-.=~\[]))?(?:\[[^\]]*\])?[-.=~]*(?:[>|*#{+^\\/]|[ox](?=[\s{|]))*)`
+    + String.raw`(?<gap2>[ \t]*)(?<far>${CARDINALITY})(?<to>${END})(?<mark>(?:[ \t]*(?:\+\+|--|\*\*|!!))?)[ \t]*(?::[ \t]*(?<label>.*))?$`)
 const FIELD = /^(label|techn|type|descr)$/
 const shortName = (param) => core.paramName(param).replace(/^\$|^[a-z]?_/, '')
+const bare = (end) => end.replace(/^\[|\]$/g, '')
 const unquote = (s) => s.replace(/^"([\s\S]*)"$/, '$1')
 /** User text for a quoted argument: a quote or a line break would end it. */
 const quote = (s) => `"${s.replace(/"/g, "'").replace(/\r?\n/g, '\\n')}"`
@@ -39,13 +53,15 @@ function argument(call, params, name) {
     return index < 0 || value === undefined || /^\$\w+\s*=/.test(value) ? { index: -1 } : { index, value: unquote(value) }
 }
 
-/** { lines, elements: Map alias -> { alias, line, end, fields, container }, relations: [{ from, to, line, fields }] } */
+/** { lines, elements: Map alias -> { alias, kind, line, end, fields, container, parent }, relations: [{ from, to, line, fields }] } */
 function parse(blockText, catalog) {
     const lines = blockText.split('\n')
     const source = core.blankComments(blockText).split('\n')
     const included = catalog.included(blockText)
     const elements = new Map(), relations = []
+    let skipTo = 0
     source.forEach((line, i) => {
+        if (i < skipTo) return
         const call = parseCall(line)
         const macro = call && catalog.find(call.name, included)
         if (macro && macro.kind !== 'c') {
@@ -57,18 +73,34 @@ function parse(blockText, catalog) {
                 if (from && to) relations.push({ from, to, line: i, macro, fields: read(names.filter(n => FIELD.test(n))) })
             } else if (names.includes('alias')) {
                 const { alias } = read(['alias'])
-                if (/^\w+$/.test(alias)) elements.set(alias, { alias, line: i, macro, fields: read(names.filter(n => FIELD.test(n))) })
+                if (/^\w+$/.test(alias)) elements.set(alias, { alias, kind: macro.name, line: i, macro, fields: read(names.filter(n => FIELD.test(n))) })
             }
             return
         }
-        const plain = line.match(REGEX_PLAIN)
-        if (plain) return elements.set(plain[4], { alias: plain[4], line: i, fields: { label: plain[2] } })
-        const arrow = line.match(REGEX_ARROW)
-        if (arrow) relations.push({ from: arrow[1], to: arrow[2], line: i, fields: { label: arrow[3] ?? '' } })
+        const plain = REGEX_PLAIN.reduce((found, r) => found ?? line.match(r), null)?.groups
+        if (plain) {
+            const { alias, kind = 'component', label = alias } = plain
+            const element = { alias, kind, line: i, fields: { label } }
+            if (WITH_MEMBERS.test(kind)) {
+                const end = /\{\s*$/.test(line) ? closing(source, i) : i
+                element.members = dedent(lines.slice(i + 1, end)).join('\n')
+                skipTo = end + 1
+            }
+            // A second mention, such as `class A` then `class A {`, does not hide the first
+            if (!elements.has(alias)) elements.set(alias, element)
+            return
+        }
+        const arrow = line.match(REGEX_ARROW)?.groups
+        if (arrow) relations.push({ from: bare(arrow.from), to: bare(arrow.to), line: i, arrow: arrow.arrow, fields: { label: arrow.label ?? '' } })
     })
+    const containers = []
     for (const e of elements.values()) {
-        e.container = /\{\s*$/.test(source[e.line])
-        e.end = e.container ? closing(source, e.line) : e.line
+        const open = /\{\s*$/.test(source[e.line])
+        e.container = open && e.members === undefined
+        e.end = open ? closing(source, e.line) : e.line
+        while (containers.length && containers[containers.length - 1].end < e.line) containers.pop()
+        e.parent = containers[containers.length - 1]?.alias
+        if (e.container) containers.push(e)
     }
     return { lines, source, elements, relations, included }
 }
@@ -83,14 +115,37 @@ function closing(source, from) {
 }
 
 const indentOf = (line) => line.match(/^[ \t]*/)[0]
+/** One level of indentation, as the text already has it. */
+const stepOf = (lines) => lines.map(l => l.match(/^([ \t]+)\S/)?.[1]).find(Boolean) ?? '\t'
+function dedent(lines) {
+    const shared = lines.filter(l => l.trim()).map(indentOf).sort((a, b) => a.length - b.length)[0] ?? ''
+    return lines.map(l => l.startsWith(shared) ? l.slice(shared.length) : l.trimStart())
+}
 
-/** Changes label, technology... of an element or a relation. */
+const oneLine = (s) => s.replace(/\r?\n/g, '\\n')
+
+/** Rewrites `actor "Name" as a #red` with another label, alias or keyword. */
+function plainLine(line, changes) {
+    const { kind, alias, rest, label } = { label: undefined, ...REGEX_PLAIN.reduce((found, r) => found ?? line.match(r), null).groups, ...changes }
+    if (!kind) return `${indentOf(line)}[${oneLine(label ?? alias).replace(/[[\]]/g, '')}] as ${alias}${rest}`
+    return `${indentOf(line)}${kind} ${label === undefined || label === alias ? alias : `${quote(label)} as ${alias}`}${rest}`
+}
+
+/** Changes label, technology, members... of an element or a relation. */
 function setFields(blockText, catalog, item, values) {
     const { lines } = parse(blockText, catalog)
     const line = lines[item.line]
     if (!item.macro) {
-        lines[item.line] = REGEX_PLAIN.test(line) ? line.replace(REGEX_PLAIN, (_, a, _label, b) => `${a}${quote(values.label)}${b}`)
-            : line.replace(/[ \t]*(?::.*)?$/, '') + (values.label ? ` : ${values.label.replace(/\r?\n/g, '\\n')}` : '')
+        const arrow = item.from && line.match(REGEX_ARROW).groups
+        if (arrow) {
+            const base = arrow.label === undefined ? line.trimEnd() : line.slice(0, line.length - arrow.label.length).replace(/[ \t]*:[ \t]*$/, '')
+            lines[item.line] = base + (values.label ? ` : ${oneLine(values.label)}` : '')
+        } else if (values.label !== undefined && values.label !== item.fields.label) lines[item.line] = plainLine(line, { label: values.label })
+        if (values.members !== undefined && values.members !== item.members) {
+            const indent = indentOf(line), head = lines[item.line].replace(/\s*\{\s*$/, '')
+            const body = values.members.trimEnd() ? [`${head} {`, ...values.members.trimEnd().split(/\r?\n/).map(l => indent + stepOf(lines) + l), `${indent}}`] : [head]
+            lines.splice(item.line, item.end - item.line + 1, ...body)
+        }
         return lines.join('\n')
     }
     const call = parseCall(line), params = fullParams(item.macro)
@@ -132,9 +187,9 @@ function aliasFor(label, elements) {
 }
 
 /** Adds an element made of a macro, or of an icon. C4 diagrams keep C4 elements and get the icon as a sprite. */
-function addElement(blockText, catalog, { macro, icon, shape, label, techn = '', parent, libraries }) {
+function addElement(blockText, catalog, { macro, icon, shape, group, alias, label, techn = '', parent, libraries }) {
     const diagram = parse(blockText, catalog)
-    const alias = aliasFor(label, diagram.elements)
+    alias ??= aliasFor(label, diagram.elements)
     const isC4 = diagram.included.keys.has('C4/C4_Context')
     let sprite = ''
     if (icon && isC4 && icon.sprite) {
@@ -149,7 +204,7 @@ function addElement(blockText, catalog, { macro, icon, shape, label, techn = '',
         statement = `${macro.name}(${args.join(', ')}${sprite})${core.isContainer(macro) ? ' {\n}' : ''}`
     } else {
         const image = icon ? `<$${icon.sprite}>\\n` : ''
-        statement = `${shape ?? 'rectangle'} "${image}${quote(label).slice(1, -1)}" as ${alias}`
+        statement = `${shape ?? 'rectangle'} "${image}${quote(label).slice(1, -1)}" as ${alias}${group ? ' {\n}' : ''}`
     }
     const keys = [...(sprite ? [`C4/C4_Container`] : []), ...(icon ? [icon.key] : macro ? [macro.key] : [])]
         .flatMap(k => catalog.missing(k, diagram.included, libraries))
@@ -158,7 +213,7 @@ function addElement(blockText, catalog, { macro, icon, shape, label, techn = '',
 }
 
 function insert({ lines, elements }, at, statement, parent) {
-    const indent = parent ? `${indentOf(lines[elements.get(parent).line])}\t` : ''
+    const indent = parent ? `${indentOf(lines[elements.get(parent).line])}${stepOf(lines)}` : ''
     lines.splice(at, 0, ...statement.split('\n').map(l => indent + l))
 }
 
@@ -167,12 +222,14 @@ function withIncludes(text, keys) {
     return text.slice(0, at) + [...new Set(keys)].map(k => `!include <${k}>\n`).join('') + text.slice(at)
 }
 
-function addRelation(blockText, catalog, { from, to, label, techn = '' }) {
+/** `after`: the line it follows, in a sequence diagram. Next to another relation, or it is ignored. */
+function addRelation(blockText, catalog, { from, to, label = '', techn = '', after, arrow = '-->' }) {
     const diagram = parse(blockText, catalog)
     const macro = diagram.included.keys.has('C4/C4_Context')
     const statement = macro ? `Rel(${from}, ${to}, ${quote(label)}${techn ? `, ${quote(techn)}` : ''})`
-        : `${from} --> ${to}${label ? ` : ${label.replace(/\r?\n/g, '\\n')}` : ''}`
-    insert(diagram, insertionLine(diagram, undefined, true), statement)
+        : `${from} ${arrow} ${to}${label ? ` : ${oneLine(label)}` : ''}`
+    const place = after !== undefined && diagram.relations.some(r => r.line === after || r.line === after + 1) ? after + 1 : insertionLine(diagram, undefined, true)
+    insert(diagram, place, statement)
     return diagram.lines.join('\n')
 }
 
@@ -203,4 +260,104 @@ function moveElement(blockText, catalog, alias, parent) {
     return rest.lines.join('\n')
 }
 
-module.exports = { parse, setFields, addElement, addRelation, removeElement, removeLine, moveElement }
+/** Turns a relation round: A --> B becomes B --> A. */
+function reverse(blockText, catalog, item) {
+    const { lines } = parse(blockText, catalog)
+    const line = lines[item.line]
+    if (item.macro) {
+        const call = parseCall(line), params = fullParams(item.macro)
+        const from = argument(call, params, 'from').index, to = argument(call, params, 'to').index
+        const value = (i) => call.args[i].match(/^(\$\w+\s*=\s*)?([\s\S]*)$/)
+        const [a, b] = [value(from), value(to)]
+        call.args[from] = (a[1] ?? '') + b[2]
+        call.args[to] = (b[1] ?? '') + a[2]
+        lines[item.line] = call.head + call.args.join(', ') + call.tail
+    } else {
+        const { indent, from, gap, near, arrow, gap2, far, to, mark, label } = line.match(REGEX_ARROW).groups
+        lines[item.line] = `${indent}${to}${gap}${far}${arrow}${gap2}${near}${from}${mark}${label === undefined ? '' : ` : ${label}`}`
+    }
+    return lines.join('\n')
+}
+
+/** Two dashes make a dashed line in a sequence diagram, dots do in the others. */
+const isDashed = (arrow, sequence) => sequence ? /-.*-/.test(arrow.replace(/\[[^\]]*\]/g, '')) : arrow.includes('.')
+
+/** Solid or dashed line. */
+function toggleDashed(blockText, catalog, item, sequence) {
+    const { lines } = parse(blockText, catalog)
+    const { arrow } = lines[item.line].match(REGEX_ARROW).groups
+    const at = lines[item.line].indexOf(arrow, lines[item.line].match(REGEX_ARROW).groups.indent.length)
+    let dashes = 0
+    const other = arrow.replace(/\[[^\]]*\]|[-.]/g, sequence ? c => c !== '-' ? c : dashes++ ? '' : isDashed(arrow, true) ? '-' : '--'
+        : c => c === '-' ? '.' : c === '.' ? '-' : c)
+    lines[item.line] = lines[item.line].slice(0, at) + other + lines[item.line].slice(at + arrow.length)
+    return lines.join('\n')
+}
+
+/** Swaps a relation with the previous (-1) or the next (1) one: their order is the time in a sequence diagram. */
+function shift(blockText, catalog, item, step) {
+    const { lines, relations } = parse(blockText, catalog)
+    const other = relations[relations.findIndex(r => r.line === item.line) + step]
+    if (!other) return null
+    ;[lines[item.line], lines[other.line]] = [lines[other.line], lines[item.line]]
+    return { text: lines.join('\n'), line: other.line }
+}
+
+/** Another kind of element: rectangle to database, Container to ContainerDb... */
+function setKind(blockText, catalog, item, kind, libraries) {
+    const { lines, included } = parse(blockText, catalog)
+    const line = lines[item.line]
+    if (!item.macro) {
+        lines[item.line] = plainLine(line, { kind, label: item.fields.label })
+        return lines.join('\n')
+    }
+    const macro = catalog.find(kind, included)
+    const call = parseCall(line), known = fullParams(macro).map(shortName)
+    const kept = call.args.filter(a => /^\$\w+\s*=/.test(a) && !FIELD.test(a.match(/^\$(\w+)/)[1]) && known.includes(a.match(/^\$(\w+)/)[1]))
+    // Sprites and tags given by position get a name, because the positions differ
+    for (const [i, p] of fullParams(item.macro).entries()) {
+        const name = shortName(p), { index, value } = argument(call, fullParams(item.macro), name)
+        if (index === i && value && !FIELD.test(name) && name !== 'alias' && known.includes(name)) kept.push(`$${name}=${quote(value)}`)
+    }
+    const named = Object.entries(item.fields).filter(([name, value]) => name !== 'label' && value && known.includes(name)).map(([name, value]) => `$${name}=${quote(value)}`)
+    lines[item.line] = `${indentOf(line)}${kind}(${[item.alias, quote(item.fields.label ?? item.alias), ...named, ...kept].join(', ')}${call.tail}`
+    return withIncludes(lines.join('\n'), catalog.missing(macro.key, included, libraries))
+}
+
+/** Copies one element, without its relations. */
+function duplicate(blockText, catalog, alias) {
+    const { lines, elements } = parse(blockText, catalog)
+    const item = elements.get(alias), copy = aliasFor(alias, elements)
+    const content = lines.slice(item.line, item.end + 1)
+    if (item.macro) {
+        const call = parseCall(content[0]), { index } = argument(call, fullParams(item.macro), 'alias')
+        call.args[index] = call.args[index].replace(alias, copy)
+        content[0] = call.head + call.args.join(', ') + call.tail
+    } else content[0] = plainLine(content[0], { alias: copy, label: item.fields.label })
+    lines.splice(item.end + 1, 0, ...content)
+    return { text: lines.join('\n'), alias: copy }
+}
+
+/** Elements that exist only because an arrow names them, as sequence, class and state diagrams allow. */
+const implicit = ({ elements, relations }) => [...new Set(relations.flatMap(r => [r.from, r.to]))].filter(a => !elements.has(a))
+
+/** Declares such an element. The participants before it are declared too, or their order would change. */
+function declare(blockText, catalog, alias, kind) {
+    const diagram = parse(blockText, catalog), { lines, relations } = diagram
+    const names = implicit(diagram)
+    const first = kind === 'participant' ? relations[0] : relations.find(r => r.from === alias || r.to === alias)
+    const wanted = kind === 'participant' ? names.slice(0, names.indexOf(alias) + 1) : [alias]
+    lines.splice(first.line, 0, ...wanted.map(a => `${indentOf(lines[first.line])}${kind} ${a}`))
+    return lines.join('\n')
+}
+
+const REGEX_ACROSS = /^[ \t]*(?:left to right direction|LAYOUT_LEFT_RIGHT\(\)|LAYOUT_LANDSCAPE\(\))[ \t]*\r?\n/m
+const isAcross = (blockText) => REGEX_ACROSS.test(blockText)
+/** Draws from left to right, or from top to bottom again. */
+function toggleAcross(blockText) {
+    if (isAcross(blockText)) return blockText.replace(REGEX_ACROSS, '')
+    const at = core.includeOffset(blockText)
+    return `${blockText.slice(0, at)}left to right direction\n${blockText.slice(at)}`
+}
+
+module.exports = { parse, setFields, addElement, addRelation, removeElement, removeLine, moveElement, reverse, isDashed, toggleDashed, shift, setKind, duplicate, implicit, declare, isAcross, toggleAcross, aliasFor, fieldsOf: (macro) => fullParams(macro).map(shortName).filter(n => FIELD.test(n)) }

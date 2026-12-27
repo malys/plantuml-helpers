@@ -58,11 +58,15 @@ If someone replaced the image in the meantime, nothing is overwritten: you choos
 
 **PlantUML Helpers: Open Visual Editor** (icon at the top right of a `.puml` file) shows the diagram as PlantUML really draws it, and you edit on it:
 
-* **double-click** a shape or an arrow to change its label, technology or description;
-* **drag a shape onto another** to connect them, **into a group** to move it there, or onto the background to take it out;
-* **Add** an element or an icon, **Delete**, **Undo**.
+* **Add** (`A`, or double-click the background): search a shape or one of the 20,000 icons, type its name, done. The shapes offered fit the diagram: C4, architecture, sequence, class or state.
+* **Edit** (double-click, or `Enter`): one small form next to the shape with its label, technology, description, members, kind and group.
+* **Connect**: drag a blue dot of a shape to another one. Drop it on the background to create a new element, already connected. With the keyboard: `C`, choose the other shape, `Enter`.
+* **Move**: drag a shape into a group, or out of it. In a sequence diagram, drag from one lifeline to another to insert a message exactly there; the arrows of the small toolbar move it up or down.
+* **Arrows**: click one to reverse it (`R`), make it dashed, edit or delete it (`Del`).
+* **Quality in one click**: *Clean lines* (ELK), *Modern style*, *Left to right*, *Tidy* (removes manual directions that harm the layout), and *PNG*.
+* **View**: `Ctrl`+wheel to zoom, drag the background to move, `Ctrl+0` to see everything. `Ctrl+Z`, `Ctrl+Y` and `Ctrl+D` undo, redo and duplicate.
 
-Each action makes a small edit in the text, and typing in the text refreshes the image. PlantUML computes the layout, so shapes are not placed by pixel: that keeps the diffs small. It works on C4, cloud and component-style diagrams; elements created by loops, or included from another file, are edited in the text.
+Each action makes a small edit in the text, and typing in the text refreshes the image. While the text has an error, the last good image stays, with a link to the line. PlantUML computes the layout, so shapes are not placed by pixel: that keeps the diffs small. Elements created by loops, or included from another file, are edited in the text.
 
 ## Find an icon
 

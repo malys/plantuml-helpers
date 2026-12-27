@@ -28,19 +28,45 @@ function scenario(svg) {
     window.addEventListener('load', () => {
         try {
             result.start = take()
-            window.dispatchEvent(new MessageEvent('message', { data: { svg } }))
+            const message = (data) => window.dispatchEvent(new MessageEvent('message', { data }))
+            const $ = (id) => document.getElementById(id), shown = (id) => $(id).style.display !== 'none' && $(id).style.display !== ''
+            const save = (label) => { if (label !== undefined) document.querySelector('#form input').value = label; $('form').requestSubmit() }
+            const key = (key, more) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...more }))
+            const element = (label, more) => ({ kind: 'rectangle', line: 1, fields: { label }, ...more })
+            const model = {
+                type: 'DESCRIPTION', elements: { u: element('<b>User</b>'), v: element('VPC', { container: true }), e: element('EC2', { parent: 'v' }) },
+                relations: [{ from: 'u', to: 'e', line: 7, fields: { label: '' }, dashed: false }],
+                palettes: [{ title: 'Architecture', kinds: ['database', 'rectangle'].map(kind => ({ kind, fields: ['label'] })), groups: [{ kind: 'node', fields: ['label'] }] }],
+            }
+            message({ model: { ...model, empty: true, elements: {}, relations: [] } })
+            result.blank = shown('blank')
+            message({ svg, model })
+            result.filled = !shown('blank')
             result.picks = [...document.querySelectorAll('#canvas [data-pick]')].map(g => g.dataset.pick).sort()
             const u = center(pick('{"alias":"u"}')), e = center(pick('{"alias":"e"}'))
             const group = pick('{"alias":"v"}').getBoundingClientRect()
             const corner = [group.left + 8, group.bottom - 8], canvas = document.getElementById('canvas').getBoundingClientRect()
-            drag(u, e); result.connect = take()
+            drag(u, e); save('reads'); result.connect = take()
             drag(u, corner); result.into = take()
             drag(e, [canvas.right - 5, canvas.bottom - 5]); result.out = take()
-            fire('pointerdown', u); fire('pointerup', u); fire('dblclick', u); result.edit = take()
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' })); result.remove = take()
-            fire('pointerdown', corner); fire('pointerup', corner); document.getElementById('add').click(); result.add = take()
-            window.dispatchEvent(new MessageEvent('message', { data: { error: 'line 2: <b>Syntax</b>' } }))
-            result.error = document.getElementById('error').innerHTML
+            fire('pointerdown', u); fire('pointerup', u); fire('dblclick', u)
+            result.title = $('form-title').textContent
+            save(' '); result.noName = take()
+            document.querySelector('#form select').value = 'database'; save('Users'); result.edit = take()
+            // From a dot to the background: a new element, already connected
+            const dot = [...document.querySelectorAll('.dot')].at(-1)
+            dot.dispatchEvent(new PointerEvent('pointerdown', { clientX: u[0], clientY: u[1], bubbles: true, cancelable: true }))
+            fire('pointermove', [canvas.left + 5, canvas.bottom - 5]); fire('pointerup', [canvas.left + 5, canvas.bottom - 5])
+            document.querySelector('#palette .grid button').click(); save('Data'); result.fromDot = take()
+            fire('pointerdown', u); fire('pointerup', u); key('Delete'); result.remove = take()
+            fire('pointerdown', corner); fire('pointerup', corner); $('add').click()
+            document.querySelector('#palette .grid button').click(); save('Data'); result.add = take()
+            pick('{"link":{"from":"u","to":"e","line":7}}').focus(); key('r'); result.reverse = take()
+            pick('{"alias":"u"}').focus(); key('c'); pick('{"alias":"v"}').focus(); key('Enter'); save('in'); result.keyboard = take()
+            const level = $('level').textContent; key('+', { ctrlKey: true }); result.zoomed = $('level').textContent !== level
+            message({ error: 'line 2: <b>Syntax</b>', line: 2 })
+            result.error = document.querySelector('#error span').innerHTML
+            $('fix').click(); result.fix = take()
             result.kept = !!document.querySelector('#canvas svg')
         } catch (error) { result.failure = String(error.stack) }
         report()
@@ -65,13 +91,18 @@ test('the page picks, connects, moves, edits and deletes', { skip: !chrome && 'n
     assert.equal(result.failure, undefined)
     assert.deepEqual(result, {
         start: [{ type: 'ready' }],
-        picks: ['{"alias":"e"}', '{"alias":"u"}', '{"alias":"v"}', '{"from":"u","to":"e","index":0}'],
-        connect: [{ type: 'connect', from: 'u', to: 'e' }],
+        picks: ['{"alias":"e"}', '{"alias":"u"}', '{"alias":"v"}', '{"link":{"from":"u","to":"e","line":7}}'],
+        blank: true, filled: true, title: 'User', noName: [], zoomed: true,
+        connect: [{ type: 'connect', from: 'u', to: 'e', values: { label: 'reads' } }],
         into: [{ type: 'move', alias: 'u', parent: 'v' }],
         out: [{ type: 'move', alias: 'e' }],
-        edit: [{ type: 'edit', alias: 'u' }],
+        edit: [{ type: 'set', alias: 'u', values: { label: 'Users' }, kind: 'database' }],
+        fromDot: [{ type: 'add', kind: 'database', group: false, values: { label: 'Data' }, from: 'u' }],
         remove: [{ type: 'remove', alias: 'u' }],
-        add: [{ type: 'add', parent: 'v' }],
+        add: [{ type: 'add', kind: 'database', group: false, values: { label: 'Data' }, parent: 'v' }],
+        reverse: [{ type: 'link', link: { from: 'u', to: 'e', line: 7 }, change: 'reverse' }],
+        keyboard: [{ type: 'connect', from: 'u', to: 'v', values: { label: 'in' } }],
+        fix: [{ type: 'text', line: 2 }],
         error: 'line 2: &lt;b&gt;Syntax&lt;/b&gt;',
         kept: true,
     })

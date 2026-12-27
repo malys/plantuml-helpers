@@ -163,18 +163,19 @@ test('layout commands rewrite the diagram under the cursor, and offer a PlantUML
 })
 
 test('visual editor: renders, and turns actions into minimal text edits', { skip: !built && 'run the build first' }, async () => {
-    const server = http.createServer((_request, response) => response.end('<svg/>'))
+    const server = http.createServer((_request, response) => response.end('<svg data-diagram-type="DESCRIPTION"><rect/></svg>'))
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-    const text = 'intro\n@startuml\nactor "U" as u\ndatabase "D" as d\n@enduml'
+    // Windows line ends stay as they are
+    const text = 'intro\r\n@startuml\r\nactor "U" as u\r\ndatabase "D" as d\r\n@enduml'
     const document = doc(text)
-    let receive, edits = [], answers = ['reads']
+    let receive, edits = []
     const messages = [], panel = {
         webview: { postMessage: (m) => messages.push(m), onDidReceiveMessage: (f) => { receive = f; return event() } },
         onDidDispose() {},
     }
     Object.assign(vscode.window, {
         activeTextEditor: { document, selection: { active: new Position(2, 0) } },
-        createWebviewPanel: () => panel, showInputBox: async () => answers.shift(),
+        createWebviewPanel: () => panel, visibleTextEditors: [], showInformationMessage() {},
     })
     vscode.ViewColumn = {}
     vscode.WorkspaceEdit = class { replace(_uri, range, value) { edits.push([document.offsetAt(range.start), document.offsetAt(range.end), value]) } }
@@ -183,15 +184,26 @@ test('visual editor: renders, and turns actions into minimal text edits', { skip
     commands['plantumlHelpers.visualEditor']()
     assert.ok(!panel.webview.html.includes('NONCE'))
     await receive({ type: 'ready' })
-    assert.deepEqual(messages, [{ svg: '<svg/>' }])
-    await receive({ type: 'connect', from: 'u', to: 'd' })
+    assert.deepEqual(messages[0], { busy: true })
+    const { svg, model } = messages[1]
+    assert.match(svg, /<rect/)
+    assert.deepEqual([model.type, model.empty, Object.keys(model.elements), model.palettes.map(p => p.title)], ['DESCRIPTION', false, ['u', 'd'], ['Architecture']])
+    await receive({ type: 'connect', from: 'u', to: 'd', values: { label: 'reads' } })
     const apply = ([from, to, value]) => text.slice(0, from) + value + text.slice(to)
-    assert.equal(apply(edits[0]), text.replace('@enduml', 'u --> d : reads\n@enduml'))
+    assert.equal(apply(edits[0]), text.replace('@enduml', 'u --> d : reads\r\n@enduml'))
     await receive({ type: 'remove', alias: 'd' })
-    assert.equal(apply(edits[1]), text.replace('database "D" as d\n', ''))
-    await receive({ type: 'edit', alias: 'u' }) // cancelled: no answer left
+    assert.equal(apply(edits[1]), text.replace('database "D" as d\r\n', ''))
+    await receive({ type: 'set', alias: 'u', values: { label: 'Users', line: 'x' }, kind: 'person' })
+    assert.equal(apply(edits[2]), text.replace('actor "U"', 'person "Users"'))
+    await receive({ type: 'add', kind: 'cloud', values: { label: 'Net' }, from: 'd' })
+    assert.equal(apply(edits[3]), text.replace('@enduml', 'cloud "Net" as net\r\nd --> net\r\n@enduml'))
+    // Nothing the page sends becomes a keyword, a command or a function that was not offered
+    await receive({ type: 'add', kind: '!include /etc/passwd\nx', values: { label: 'x' } })
+    await receive({ type: 'set', alias: 'u', kind: 'bad\nkind', values: {} })
+    await receive({ type: 'command', name: 'constructor' })
+    await receive({ type: 'connect', from: 'u\nx', to: 'd', values: {} })
     await receive({ type: 'constructor' })
-    assert.equal(edits.length, 2)
+    assert.equal(edits.length, 4)
     server.close()
 })
 
