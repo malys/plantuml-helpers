@@ -52,6 +52,13 @@ jobs:
       - name: Package the standalone files
         working-directory: release
         run: zip -qr ../vscode-helpers.zip .
-      - name: Upload to the weekly release
+      # The address of older links always has the last files
+      - name: Update the weekly release
         if: github.ref == 'refs/heads/main'
         run: gh release upload weekly plantuml-helpers.vsix vscode-helpers.zip --clobber
+      # Same number as the extension. Last step: a run that failed before can be started again
+      - name: Publish a release
+        if: github.ref == 'refs/heads/main'
+        run: |
+          gh release create "v1.2.$GITHUB_RUN_NUMBER" plantuml-helpers.vsix vscode-helpers.zip --target "$GITHUB_SHA" \
+            --title "PlantUML Helpers 1.2.$GITHUB_RUN_NUMBER" --notes "$(git log -1 --pretty=%B)" --generate-notes

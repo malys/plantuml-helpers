@@ -6,7 +6,7 @@ Everything is generated each week from the official PlantUML documentation and r
 
 ## VS Code extension (recommended)
 
-Download `plantuml-helpers.vsix` from the [latest release](https://github.com/malys/plantuml-helpers/releases/tag/weekly), then:
+Download `plantuml-helpers.vsix` from the [latest release](https://github.com/malys/plantuml-helpers/releases/latest), then:
 
 ```bash
 code --install-extension plantuml-helpers.vsix     # or: codium --install-extension ...
