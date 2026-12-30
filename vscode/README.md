@@ -64,6 +64,9 @@ If someone replaced the image in the meantime, nothing is overwritten: you choos
 * **Edit** (double-click, or `Enter`): one small form next to the shape with its label, technology, description, members, kind and group. *Icon* changes the picture of an existing element.
 * **Connect**: drag a blue dot of a shape to another one. Drop it on the background to create a new element, already connected. With the keyboard: `C`, choose the other shape, `Enter`.
 * **Move**: drag a shape into a group, or out of it. In a sequence diagram, drag from one lifeline to another to insert a message exactly there; the arrows of the small toolbar move it up or down.
+* **Several at once**: `Shift`+click (or `Ctrl+A`), then drag them into a group, delete them, colour them, or press `G` to put them in a new group. *Remove the group* does the opposite and keeps the content.
+* **Colour**: a palette for shapes and arrows. C4 and cloud elements keep the colours of their library.
+* **Find**: `Ctrl+F` searches the names in the image.
 * **Arrows**: click one to choose its kind (inheritance, composition, crow's foot, `BiRel`...), reverse it (`R`), make it dashed, edit or delete it (`Del`).
 * **Every type of diagram**: C4, architecture, cloud, ArchiMate, use case, class, object, entity relationship, state and sequence are edited by shape. Activity, mind map, work breakdown, Gantt, timing, network, mockup, JSON, YAML, Chen, EBNF and regular expressions are edited by step: click one to change it, add the next one, or drag it elsewhere. Other types show their image next to the text.
 * **Quality in one click**: *Clean lines* (ELK), *Modern style*, *Left to right*, *Tidy* (removes manual directions that harm the layout), and *PNG*.

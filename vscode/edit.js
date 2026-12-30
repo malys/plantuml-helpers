@@ -270,6 +270,57 @@ function moveElement(blockText, catalog, alias, parent) {
     return rest.lines.join('\n')
 }
 
+/** The elements of `aliases`, in the order of the text, without those already inside another one of them. */
+function outermost({ elements }, aliases) {
+    const wanted = new Set(aliases)
+    return [...elements.values()].filter(e => wanted.has(e.alias) && !ancestors(elements, e).some(a => wanted.has(a)))
+}
+function ancestors(elements, element) {
+    const up = []
+    for (let a = element.parent; a; a = elements.get(a).parent) up.push(a)
+    return up
+}
+
+/** Moves several elements, as moveElement does. The ones that cannot go there stay where they are. */
+const moveAll = (blockText, catalog, aliases, parent) => outermost(parse(blockText, catalog), aliases)
+    .reduce((text, { alias }) => moveElement(text, catalog, alias, parent) ?? text, blockText)
+
+/** Puts elements in a new group, made with the options of addElement, inside the closest group they share. */
+function wrap(blockText, catalog, aliases, options) {
+    const diagram = parse(blockText, catalog), tops = outermost(diagram, aliases)
+    if (!tops.length) return null
+    const [first, ...others] = tops.map(e => ancestors(diagram.elements, e))
+    const parent = first.find(a => others.every(up => up.includes(a)))
+    return moveAll(addElement(blockText, catalog, { ...options, parent }), catalog, tops.map(e => e.alias), options.alias)
+}
+
+/** Removes a group and keeps what it contains. The relations of the group itself go with it. */
+function ungroup(blockText, catalog, alias) {
+    const { lines, elements, relations } = parse(blockText, catalog), group = elements.get(alias)
+    if (!group?.container) return null
+    const gone = new Set([group.line, group.end, ...relations.filter(r => r.from === alias || r.to === alias).map(r => r.line)])
+    const indent = indentOf(lines[group.line]), inner = dedent(lines.slice(group.line + 1, group.end)).map(l => l.trim() ? indent + l : l)
+    return lines.map((l, i) => i > group.line && i < group.end ? inner[i - group.line - 1] : l).filter((_, i) => !gone.has(i)).join('\n')
+}
+
+/** What follows the name: the colour goes after stereotypes, tags and order, before `extends` and the brace. */
+const REGEX_REST = /^(?<before>(?:[ \t]*(?:<<.*?>>|<[^<>]*>|\[\[.*?\]\]|\$\w+|order[ \t]+-?\d+))*)(?<color>[ \t]*#(?!#)[^\s{]+)?(?<after>.*)$/
+const restOf = (line) => REGEX_PLAIN.reduce((found, r) => found ?? line.match(r), null).groups.rest
+/** An arrow with another colour, or without: --> to -[#red]->. Other styles between the brackets stay. */
+function paint(arrow, color) {
+    const plain = arrow.replace(/\[([^\]]*)\]/g, (_, styles) => { const kept = styles.split(',').filter(s => s && !/^\s*#/.test(s)).join(','); return kept && `[${kept}]` })
+    return !color ? plain : plain.includes('[') ? plain.replace('[', `[${color},`) : plain.replace(/[-.=~]/, `$&[${color}]`)
+}
+/** Colour of an element or a relation. Macros have none of their own. */
+const colorOf = ({ lines }, item) => item.macro ? undefined : (item.arrow ? item.arrow.match(/\[[^\]]*?(#\w+)/)?.[1] : restOf(lines[item.line]).match(REGEX_REST).groups.color?.trim()) ?? ''
+function setColor(blockText, catalog, item, color) {
+    if (item.macro) return blockText
+    if (item.arrow) return writeArrow(blockText, catalog, item, paint(item.arrow, color))
+    const { lines } = parse(blockText, catalog), line = lines[item.line], rest = restOf(line), { before, after } = rest.match(REGEX_REST).groups
+    lines[item.line] = line.slice(0, line.length - rest.length) + before + (color && ` ${color}`) + after
+    return lines.join('\n')
+}
+
 /** Turns a relation round: A --> B becomes B --> A. */
 function reverse(blockText, catalog, item) {
     const { lines } = parse(blockText, catalog)
@@ -304,8 +355,9 @@ function toggleDashed(blockText, catalog, item, sequence) {
     return lines.join('\n')
 }
 
-/** Another arrow: --> to ..>, Rel to BiRel. */
-function setArrow(blockText, catalog, item, arrow) {
+/** Another arrow, of the same colour: --> to ..>, Rel to BiRel. */
+const setArrow = (blockText, catalog, item, arrow) => writeArrow(blockText, catalog, item, item.macro ? arrow : paint(arrow, colorOf(parse(blockText, catalog), item)))
+function writeArrow(blockText, catalog, item, arrow) {
     const { lines } = parse(blockText, catalog), line = lines[item.line]
     if (item.macro) lines[item.line] = line.replace(item.macro.name, arrow)
     else {
@@ -418,4 +470,4 @@ function toggleAcross(blockText) {
     return `${blockText.slice(0, at)}left to right direction\n${blockText.slice(at)}`
 }
 
-module.exports = { parse, setFields, addElement, addRelation, removeElement, removeLine, moveElement, reverse, isDashed, toggleDashed, setArrow, setIcon, REGEX_ICON, shift, setKind, duplicate, implicit, bracketKind, named, declare, isAcross, toggleAcross, aliasFor, fieldsOf: (macro) => fullParams(macro).map(shortName).filter(n => FIELD.test(n)) }
+module.exports = { parse, setFields, addElement, addRelation, removeElement, removeLine, moveElement, moveAll, wrap, ungroup, paint, colorOf, setColor, reverse, isDashed, toggleDashed, setArrow, setIcon, REGEX_ICON, shift, setKind, duplicate, implicit, bracketKind, named, declare, isAcross, toggleAcross, aliasFor, fieldsOf: (macro) => fullParams(macro).map(shortName).filter(n => FIELD.test(n)) }

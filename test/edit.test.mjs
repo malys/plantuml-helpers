@@ -52,6 +52,40 @@ test('changes fields and nothing else on the line', () => {
     assert.match(edit.setFields(plain, catalog, parse(plain).relations[0], { label: '' }), /^u --> d$/m)
 })
 
+test('groups several elements where they are, and removes a group without its content', () => {
+    const text = '@startuml\nrectangle g {\n  actor a\n  node n {\n    file f\n  }\n}\ndatabase d\na --> f\ng --> d\n@enduml'
+    const wrap = (aliases) => edit.wrap(text, catalog, aliases, { shape: 'package', group: true, alias: 'p', label: 'P' })
+    assert.equal(wrap(['f', 'n', 'a']), '@startuml\nrectangle g {\n  package "P" as p {\n    actor a\n    node n {\n      file f\n    }\n  }\n}\ndatabase d\na --> f\ng --> d\n@enduml')
+    assert.deepEqual(['a', 'd'].map(a => parse(wrap(['a', 'd'])).elements.get(a).parent), ['p', 'p'])
+    assert.equal(parse(wrap(['a', 'd'])).elements.get('p').parent, undefined)
+    assert.equal(wrap(['nobody']), null)
+    assert.equal(edit.ungroup(text, catalog, 'g'), '@startuml\nactor a\nnode n {\n  file f\n}\ndatabase d\na --> f\n@enduml')
+    assert.equal(edit.ungroup(text, catalog, 'a'), null)
+    assert.deepEqual([...parse(edit.ungroup(c4, catalog, 's')).elements.keys()], ['u', 'api'])
+    const c4Group = edit.wrap(c4, catalog, ['u', 's'], { macro: parse(c4).elements.get('s').macro, alias: 'all', label: 'All' })
+    assert.deepEqual(['u', 's', 'api'].map(a => parse(c4Group).elements.get(a).parent), ['all', 'all', 's'])
+})
+
+test('colours elements and arrows, and keeps the rest of the line', () => {
+    const color = (line, value = '#ffcdd2') => {
+        const text = `@startuml\n${line}\n@enduml`, { elements, relations } = parse(text)
+        return edit.setColor(text, catalog, relations[0] ?? [...elements.values()][0], value).split('\n')[1]
+    }
+    for (const [before, after] of [
+        ['actor "U" as u', 'actor "U" as u #ffcdd2'], ['actor "U" as u #red', 'actor "U" as u #ffcdd2'], ['node n {', 'node n #ffcdd2 {'],
+        ['class A <<x>> extends B', 'class A <<x>> #ffcdd2 extends B'], ['class A<T> {', 'class A<T> #ffcdd2 {'], ['participant p order 10', 'participant p order 10 #ffcdd2'],
+        ['a --> b : x', 'a -[#ffcdd2]-> b : x'], ['a -> b', 'a -[#ffcdd2]> b'], ['a -[#red,dashed]-> b', 'a -[#ffcdd2,dashed]-> b'], ['a ||--o{ b', 'a ||-[#ffcdd2]-o{ b'], ['a -up-> b', 'a -[#ffcdd2]up-> b'],
+    ]) {
+        assert.equal(color(before), after)
+        assert.equal(color(after), after)
+        if (!/red/.test(before)) assert.equal(color(after, ''), before)
+    }
+    const red = '@startuml\na -[#red]-> b\n@enduml'
+    assert.equal(edit.colorOf(parse(red), parse(red).relations[0]), '#red')
+    assert.match(edit.setArrow(red, catalog, parse(red).relations[0], '..>'), /^a \.\[#red\]\.> b$/m)
+    assert.equal(edit.setColor(c4, catalog, parse(c4).elements.get('u'), '#ffcdd2'), c4)
+})
+
 test('adds elements in the right place, with their includes', () => {
     const add = (text, options) => edit.addElement(text, catalog, options)
     const inside = add(c4, { icon: icon('redis'), label: 'Café cache', techn: 'Redis', parent: 's' })

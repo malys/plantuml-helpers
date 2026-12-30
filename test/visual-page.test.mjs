@@ -21,8 +21,8 @@ function scenario(svg) {
     }
     const pick = (json) => [...document.querySelectorAll('#canvas [data-pick]')].find(g => g.dataset.pick === json)
     const center = (g) => { const r = g.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }
-    const fire = (type, [clientX, clientY]) => (document.elementFromPoint(clientX, clientY) ?? document.body)
-        .dispatchEvent(new (type === 'dblclick' ? MouseEvent : PointerEvent)(type, { clientX, clientY, bubbles: true, cancelable: true, button: 0 }))
+    const fire = (type, [clientX, clientY], more) => (document.elementFromPoint(clientX, clientY) ?? document.body)
+        .dispatchEvent(new (type === 'dblclick' ? MouseEvent : PointerEvent)(type, { ...more, clientX, clientY, bubbles: true, cancelable: true, button: 0 }))
     const drag = (from, to) => { fire('pointerdown', from); fire('pointermove', to); fire('pointerup', to) }
     const take = () => sent.splice(0).filter(m => m.type !== 'reveal')
     window.addEventListener('load', () => {
@@ -32,7 +32,7 @@ function scenario(svg) {
             const $ = (id) => document.getElementById(id), shown = (id) => $(id).style.display !== 'none' && $(id).style.display !== ''
             const save = (label) => { if (label !== undefined) document.querySelector('#form input').value = label; $('form').requestSubmit() }
             const key = (key, more) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...more }))
-            const element = (label, more) => ({ kind: 'rectangle', line: 1, fields: { label }, ...more })
+            const element = (label, more) => ({ kind: 'rectangle', line: 1, fields: { label }, color: '', ...more })
             const model = {
                 type: 'DESCRIPTION', elements: { u: element('<b>User</b>'), v: element('VPC', { container: true }), e: element('EC2', { parent: 'v' }) },
                 relations: [{ from: 'u', to: 'e', line: 7, fields: { label: '' }, dashed: false }],
@@ -61,6 +61,21 @@ function scenario(svg) {
             fire('pointerdown', u); fire('pointerup', u); key('Delete'); result.remove = take()
             fire('pointerdown', corner); fire('pointerup', corner); $('add').click()
             document.querySelector('#palette .grid button').click(); save('Data'); result.add = take()
+            // Several: a group, a colour, a drag of both, and a click that selects one again
+            const click = (at, more) => { fire('pointerdown', at, more); fire('pointerup', at, more) }
+            click(u); click(e, { shiftKey: true })
+            result.several = [document.querySelectorAll('.also').length, $('status').textContent]
+            key('g'); save('Both'); result.group = take()
+            message({ svg, model }); result.still = document.querySelectorAll('.also').length
+            $('tools').querySelector('[aria-label="Colour"]').click(); document.querySelector('[aria-label="Red"]').click(); result.color = take()
+            drag(u, [canvas.right - 5, canvas.bottom - 5]); result.apart = take()
+            drag(u, corner); result.both = take()
+            click(u, { shiftKey: true }); result.fewer = $('status').textContent
+            click(e, { shiftKey: true }); result.none = $('tools').style.display
+            click(u); click(e, { shiftKey: true }); click(u); result.one = $('status').textContent
+            document.activeElement.blur(); key('a', { ctrlKey: true }); result.all = $('status').textContent
+            key('Delete'); result.removeAll = take()
+            click(corner); $('tools').querySelector('[aria-label^="Remove the group"]').click(); result.ungroup = take()
             pick('{"link":{"from":"u","to":"e","line":7}}').focus(); key('r'); result.reverse = take()
             pick('{"alias":"u"}').focus(); key('c'); pick('{"alias":"v"}').focus(); key('Enter'); save('in'); result.keyboard = take()
             const level = $('level').textContent; key('+', { ctrlKey: true }); result.zoomed = $('level').textContent !== level
@@ -94,11 +109,17 @@ test('the page picks, connects, moves, edits and deletes', { skip: !chrome && 'n
         picks: ['{"alias":"e"}', '{"alias":"u"}', '{"alias":"v"}', '{"link":{"from":"u","to":"e","line":7}}'],
         blank: true, filled: true, title: 'User', noName: [], zoomed: true,
         connect: [{ type: 'connect', from: 'u', to: 'e', values: { label: 'reads' }, arrow: '' }],
-        into: [{ type: 'move', alias: 'u', parent: 'v' }],
-        out: [{ type: 'move', alias: 'e' }],
+        into: [{ type: 'move', aliases: ['u'], parent: 'v' }],
+        out: [{ type: 'move', aliases: ['e'] }],
         edit: [{ type: 'set', alias: 'u', values: { label: 'Users' }, kind: 'database' }],
         fromDot: [{ type: 'add', kind: 'database', group: false, values: { label: 'Data' }, from: 'u' }],
-        remove: [{ type: 'remove', alias: 'u' }],
+        remove: [{ type: 'remove', aliases: ['u'] }],
+        several: [1, '2 elements selected'], still: 1, fewer: 'rectangle EC2', none: 'none', one: 'rectangle User', all: '3 elements selected',
+        group: [{ type: 'group', aliases: ['e', 'u'], kind: 'node', values: { label: 'Both' } }],
+        color: [{ type: 'color', aliases: ['e', 'u'], color: '#ffcdd2' }],
+        apart: [{ type: 'move', aliases: ['e', 'u'] }], both: [{ type: 'move', aliases: ['e', 'u'], parent: 'v' }],
+        removeAll: [{ type: 'remove', aliases: ['v', 'e', 'u'] }],
+        ungroup: [{ type: 'ungroup', alias: 'v' }],
         add: [{ type: 'add', kind: 'database', group: false, values: { label: 'Data' }, parent: 'v' }],
         reverse: [{ type: 'link', link: { from: 'u', to: 'e', line: 7 }, change: 'reverse' }],
         keyboard: [{ type: 'connect', from: 'u', to: 'v', values: { label: 'in' }, arrow: '' }],

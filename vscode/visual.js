@@ -52,7 +52,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv }) {
     }
 
     const panel = vscode.window.createWebviewPanel('plantumlHelpers.visual', `Visual: ${path.basename(document.fileName)}`,
-        { viewColumn: vscode.ViewColumn.Beside }, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] })
+        { viewColumn: vscode.ViewColumn.Beside }, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true, localResourceRoots: [] })
     const nonce = crypto.randomBytes(16).toString('hex')
     panel.webview.html = fs.readFileSync(path.join(__dirname, 'visual.html'), 'utf8').replaceAll('NONCE', nonce)
 
@@ -81,14 +81,14 @@ function openVisualEditor({ catalog, libraries, plantumlEnv }) {
         const plain = ({ label, ...others }) => ({ ...others, ...(label === undefined ? {} : { label: label.replace(edit.REGEX_ICON, '') }) })
         const palette = ({ title, kinds, groups }) => ({ title, kinds: kinds.map(kind => ({ kind, fields: fields(kind) })), groups: groups.map(kind => ({ kind, fields: fields(kind) })) })
         const known = Object.fromEntries([...elements.values()].map(({ alias, kind, line, fields, members, container, parent }) =>
-            [alias, { kind, line, fields: type === 'CLASS' && members !== undefined ? { ...plain(fields), members } : plain(fields), container, parent }]))
+            [alias, { kind, line, fields: type === 'CLASS' && members !== undefined ? { ...plain(fields), members } : plain(fields), container, parent, color: edit.colorOf(diagram, elements.get(alias)) }]))
         for (const alias of edit.implicit(diagram)) {
             const kind = IMPLICIT[type] ?? edit.bracketKind(diagram, alias)
-            if (kind) known[alias] = { kind, fields: { label: alias, ...(type === 'CLASS' ? { members: '' } : {}) }, implicit: true }
+            if (kind) known[alias] = { kind, fields: { label: alias, ...(type === 'CLASS' ? { members: '' } : {}) }, implicit: true, color: '' }
         }
         return {
             type, empty, isC4, elements: known,
-            relations: relations.map(({ from, to, line, arrow, macro, fields }) => ({ from, to, line, fields, arrow: arrow ?? macro.name, dashed: arrow && /^(DESCRIPTION|CLASS|SEQUENCE)$/.test(type) ? edit.isDashed(arrow, type === 'SEQUENCE') : undefined })),
+            relations: relations.map(({ from, to, line, arrow, macro, fields }) => ({ from, to, line, fields, arrow: arrow ? edit.paint(arrow) : macro.name, color: edit.colorOf(diagram, { line, arrow, macro }), dashed: arrow && /^(DESCRIPTION|CLASS|SEQUENCE)$/.test(type) ? edit.isDashed(arrow, type === 'SEQUENCE') : undefined })),
             arrows: ARROWS[isC4 ? 'C4' : type] ?? {}, cloud,
             providers: type === 'DESCRIPTION' || (empty && PALETTES[type]) ? icon.PROVIDERS.map(({ lib, title }) => ({ lib, title })) : [],
             templates: empty && !isC4 ? templates.map(([title, { prefix, description }]) => ({ name: prefix[0], title, description })) : undefined,
@@ -158,6 +158,15 @@ function openVisualEditor({ catalog, libraries, plantumlEnv }) {
         const kind = edit.implicit(diagram).includes(alias) && (IMPLICIT[type] ?? edit.bracketKind(diagram, alias))
         return edit.named(kind ? edit.declare(text, catalog, alias, kind) : text, catalog, alias)
     }
+    /** The same for several elements, without the unknown ones: { text, names } */
+    function resolveAll(text, aliases) {
+        const names = []
+        for (const wanted of Array.isArray(aliases) ? aliases : []) {
+            const found = resolve(text, wanted)
+            if (elementOf(found.text, found.alias)) { text = found.text; names.push(found.alias) }
+        }
+        return { text, names }
+    }
     const elementOf = (text, alias) => edit.parse(text, catalog).elements.get(alias)
     const relationOf = (text, { from, to, line }) => edit.parse(text, catalog).relations.find(r => r.line === line && r.from === from && r.to === to)
     const strings = (values) => Object.fromEntries(Object.entries(values ?? {}).filter(([k, v]) => /^(label|techn|type|descr|members|then|else|duration|after|date|time|who|state|note|address|value|code|from|to)$/.test(k) && typeof v === 'string'))
@@ -215,9 +224,28 @@ function openVisualEditor({ catalog, libraries, plantumlEnv }) {
             if (parent !== undefined) after = edit.moveElement(after, catalog, alias, parent || undefined) ?? after
             await apply(before, after, { alias })
         },
-        move(before, { alias, parent }) {
-            const { text, alias: known } = resolve(before.text, alias)
-            return elementOf(text, known) ? apply(before, edit.moveElement(text, catalog, known, parent), { alias: known }) : unknown()
+        move(before, { aliases, parent }) {
+            const { text, names } = resolveAll(before.text, aliases)
+            const after = edit.moveAll(text, catalog, names, parent)
+            return names.length ? after !== text && apply(before, after, { alias: names[0] }) : unknown()
+        },
+        group(before, { aliases, kind, values }) {
+            const { text, names } = resolveAll(before.text, aliases), { label = '' } = strings(values)
+            if (!names.length) return unknown()
+            if (!label.trim() || !describe(before.text).palettes.some(p => p.groups.some(k => k.kind === kind))) return
+            const { included, elements } = edit.parse(text, catalog)
+            const alias = edit.aliasFor(label, new Set([...elements.keys(), ...edit.implicit(edit.parse(text, catalog))]))
+            return apply(before, edit.wrap(text, catalog, names, { macro: macroOf(kind, included), shape: kind, group: true, alias, label, libraries: libraries(document) }), { alias })
+        },
+        ungroup: (before, { alias }) => apply(before, edit.ungroup(before.text, catalog, alias)),
+        color(before, { aliases, link, color }) {
+            if (color !== '' && !/^#[0-9a-f]{6}$/i.test(color)) return
+            if (link) {
+                const item = relationOf(before.text, link)
+                return item ? apply(before, edit.setColor(before.text, catalog, item, color), { link }) : unknown()
+            }
+            const { text, names } = resolveAll(before.text, aliases)
+            return names.length ? apply(before, names.reduce((t, alias) => edit.setColor(t, catalog, elementOf(t, alias), color), text), names.length === 1 ? { alias: names[0] } : undefined) : unknown()
         },
         duplicate(before, { alias }) {
             const { text, alias: known } = resolve(before.text, alias)
@@ -262,10 +290,10 @@ function openVisualEditor({ catalog, libraries, plantumlEnv }) {
             const text = edit.setFields(before.text, catalog, item, strings(values))
             return apply(before, arrow && arrowOf(before.text, arrow) === arrow ? edit.setArrow(text, catalog, relationOf(text, link), arrow) : text, { link })
         },
-        remove(before, { alias, link }) {
+        remove(before, { aliases, link }) {
             if (link) return relationOf(before.text, link) ? apply(before, edit.removeLine(before.text, link.line)) : unknown()
-            const { text, alias: known } = resolve(before.text, alias)
-            return elementOf(text, known) ? apply(before, edit.removeElement(text, catalog, known)) : unknown()
+            const { text, names } = resolveAll(before.text, aliases)
+            return names.length ? apply(before, names.reduce((t, alias) => elementOf(t, alias) ? edit.removeElement(t, catalog, alias) : t, text)) : unknown()
         },
     }
     /** An arrow of the list, or the usual one. */

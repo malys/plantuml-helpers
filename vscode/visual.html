@@ -43,6 +43,9 @@ button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke
 .frame { position: absolute; border: 2px solid var(--accent); border-radius: 6px; display: none; }
 #hover { border-width: 1.5px; opacity: .65; }
 #target { border-color: var(--go); background: rgba(46,139,87,.14); }
+.swatches { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-bottom: 10px; }
+.swatches button, .swatches input { width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--vscode-widget-border, #999); }
+.swatches [aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .dot { position: absolute; width: 18px; height: 18px; min-height: 0; padding: 0; justify-content: center; border: 2px solid #fff; border-radius: 50%; color: #fff; background: var(--accent) !important; box-shadow: 0 0 3px rgba(0,0,0,.5); pointer-events: auto; cursor: crosshair; display: none; font-size: 14px; line-height: 1; }
 .dot:hover { transform: scale(1.25); }
 #line { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
@@ -99,7 +102,7 @@ const canvas = $('canvas'), paper = $('paper'), stage = $('stage')
 const TITLES = { label: 'Label', techn: 'Technology', type: 'Type', descr: 'Description', members: 'Members (one per line)', then: 'If yes', else: 'If no', duration: 'Duration', after: 'Starts after', date: 'Date', time: 'Time',
     who: 'Line', state: 'State', note: 'Note', address: 'Address', value: 'Value', code: 'Text', from: 'From', to: 'To' }
 const HELP = { steps: 'Click a text to select it, double-click to edit. Drag it onto another one to move it there. Double-click the background to add.',
-    shapes: 'Click to select, double-click to edit. Drag the blue dots to connect, drag a shape into a group to move it. Double-click the background to add.' }
+    shapes: 'Click to select, double-click to edit. Shift+click to select several. Drag the blue dots to connect, drag a shape into a group to move it. Double-click the background to add.' }
 // 16x16 outlines
 const ART = {
     add: 'M8 3v10M3 8h10', image: 'M2 3h12v10H2zM2 11l4-4 3 3 2-2 3 3M10.5 6h.01', connect: 'M4 12L12 4M7 4h5v5', undo: 'M6 3L3 6l3 3M3 6h6a4 4 0 010 8H6', redo: 'M10 3l3 3-3 3M13 6H7a4 4 0 000 8h3',
@@ -107,7 +110,7 @@ const ART = {
     tidy: 'M3 4h10M3 8h6M3 12h8', out: 'M3 8h10', in: 'M8 3v10M3 8h10', fit: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4', png: 'M8 2v8M5 7l3 3 3-3M3 13h10', text: 'M5 4L1 8l4 4M11 4l4 4-4 4',
     edit: 'M3 13l1-3 7-7 2 2-7 7z', copy: 'M5 5h8v8H5zM3 11V3h8', remove: 'M3 4h10M6 4V2h4v2M4 4l1 10h6l1-10', reverse: 'M3 5h10l-3-3M13 11H3l3 3', dashed: 'M2 8h2M7 8h2M12 8h2', up: 'M8 13V3M4 7l4-4 4 4', down: 'M8 3v10M4 9l4 4 4-4',
     box: 'M2 4h12v8H2z', person: 'M8 7a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM3 14c0-6 10-6 10 0', database: 'M3 4c0-2.5 10-2.5 10 0v8c0 2.5-10 2.5-10 0zM3 4c0 2.5 10 2.5 10 0', queue: 'M4 4h8c2.5 0 2.5 8 0 8H4c-2.5 0-2.5-8 0-8zM12 4c-2.5 0-2.5 8 0 8',
-    cloud: 'M4.5 12a2.5 2.5 0 010-5 3.5 3.5 0 017-1 3 3 0 01.5 6z', group: 'M2 4V2h2M7 2h2M12 2h2v2M14 7v2M14 12v2h-2M9 14H7M4 14H2v-2M2 9V7M5 6h6v4H5z', circle: 'M8 13A5 5 0 108 3a5 5 0 000 10z', file: 'M4 2h5l3 3v9H4zM9 2v3h3', list: 'M2 3h12v10H2zM2 6h12M4 8.500h5M4 10.500h7',
+    cloud: 'M4.5 12a2.5 2.5 0 010-5 3.5 3.5 0 017-1 3 3 0 01.5 6z', group: 'M2 4V2h2M7 2h2M12 2h2v2M14 7v2M14 12v2h-2M9 14H7M4 14H2v-2M2 9V7M5 6h6v4H5z', ungroup: 'M2 4V2h2M12 2h2v2M14 12v2h-2M4 14H2v-2M5 5l6 6M11 5l-6 6', color: 'M8 2c3 4 4.500 6 4.500 8a4.500 4.500 0 01-9 0C3.500 8 5 6 8 2z', circle: 'M8 13A5 5 0 108 3a5 5 0 000 10z', file: 'M4 2h5l3 3v9H4zM9 2v3h3', list: 'M2 3h12v10H2zM2 6h12M4 8.500h5M4 10.500h7',
 }
 const art = (name) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
@@ -120,7 +123,8 @@ const art = (name) => {
 const artOf = (kind) => /person|actor/i.test(kind) ? 'person' : /db$|database|storage/i.test(kind) ? 'database' : /queue|collections/i.test(kind) ? 'queue' : /cloud/i.test(kind) ? 'cloud'
     : /boundary|package|folder|frame|_node/i.test(kind) ? 'group' : /usecase|interface|control/i.test(kind) ? 'circle' : /file/i.test(kind) ? 'file' : /class|enum|abstract|entity/i.test(kind) ? 'list' : 'box'
 
-let model = null, selected = null, hovered = null, drag = null, linking = null, zoom = 0, fitted = true, opener = null
+/** `also`: aliases selected in addition to `selected`. */
+let model = null, selected = null, also = [], hovered = null, drag = null, linking = null, zoom = 0, fitted = true, opener = null
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const send = (type, more) => vscode.postMessage({ type, ...more })
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e }
@@ -228,6 +232,9 @@ function markSteps(svg) {
     for (const g of svg.querySelectorAll('[data-pick]')) if (!seen.has(g.dataset.pick)) { seen.add(g.dataset.pick); g.setAttribute('tabindex', '0') }
 }
 
+/** Every selected element. */
+const chosen = () => selected?.alias ? [selected.alias, ...also] : []
+
 /* ---- Overlay: frames, dots, tools ---- */
 
 function rectOf(g) {
@@ -278,13 +285,19 @@ const DOTS = [[.5, 0], [1, .5], [.5, 1], [0, .5]].map(([x, y]) => {
 function overlay() {
     const g = shapeOf(selected), h = !drag && !linking && !isOpen('form') && !isOpen('palette') && !same(hovered, selected) ? shapeOf(hovered) : null
     frame($('box'), selected && !selected.link ? g : null)
+    for (const old of document.querySelectorAll('.also')) old.remove()
+    for (const alias of also) {
+        const box = el('div', { className: 'frame also' })
+        $('over').prepend(box)
+        frame(box, shapeOf({ alias }))
+    }
     frame($('hover'), hovered && !hovered.link ? h : null)
     for (const t of targets()) {
         const target = targetOf(t)
         t.classList.toggle('selected', !!target.link && same(target, selected))
         t.classList.toggle('hover', !!target.link && same(target, hovered))
     }
-    const around = !drag && !linking && !isOpen('form') && !isOpen('palette') ? (hovered?.alias ? shapeOf(hovered) : hovered ? null : selected?.alias ? g : null) : null
+    const around = !drag && !linking && !isOpen('form') && !isOpen('palette') ? (hovered?.alias ? shapeOf(hovered) : hovered ? null : selected?.alias && !also.length ? g : null) : null
     const r = around && rectOf(around)
     for (const dot of DOTS) {
         dot.style.display = r ? 'inline-flex' : 'none'
@@ -295,17 +308,24 @@ function overlay() {
 }
 const say = (text) => { $('status').textContent = text }
 
-function select(target, tell = true) {
+function select(target, tell = true, others = []) {
     const item = itemOf(target)
     selected = target && (item || target.alias) ? target : null
+    also = selected?.alias ? others.filter(a => a !== selected.alias) : []
     const canIcon = (model?.providers ?? []).length && item && !item.implicit
     const tools = $('tools')
     tools.replaceChildren()
-    if (selected?.alias) {
+    const paintable = selected?.link ? item.color !== undefined : chosen().some(a => model.elements[a]?.color !== undefined)
+    const wrap = () => canGroup() ? [button('group', also.length ? 'Group' : '', 'Put in a new group (G)', openGroup)] : []
+    if (also.length) {
+        tools.append(...wrap())
+    } else if (selected?.alias) {
         tools.append(button('edit', 'Edit', 'Edit (Enter)', () => openEdit()), button('connect', 'Connect', 'Connect to another element (C)', () => link(selected.alias)))
         if (item?.container) tools.append(button('add', 'Add inside', 'Add an element in this group (A)', () => openPalette()))
         if (canIcon && !item.container) tools.append(button('image', 'Icon', 'Choose an icon', () => openPalette({ icon: selected.alias })))
         if (item && !item.implicit && !item.container) tools.append(button('copy', '', 'Duplicate (Ctrl+D)', () => act('duplicate', selected)))
+        if (!item?.container) tools.append(...wrap())
+        else tools.append(button('ungroup', '', 'Remove the group, keep its content', () => act('ungroup', selected)))
     } else if (selected?.step !== undefined) {
         tools.append(button('edit', 'Edit', 'Edit (Enter)', () => openEdit()))
         if (model.palettes.length) tools.append(button('add', 'Add', model.tree ? 'Add a topic below or after (A)' : 'Add after this one (A)', () => openPalette()))
@@ -315,14 +335,15 @@ function select(target, tell = true) {
         if (item.dashed !== undefined) tools.append(button('dashed', '', 'Solid or dashed line', () => change('dashed')))
         if (model.type === 'SEQUENCE') tools.append(button('up', '', 'Move up', () => change('up')), button('down', '', 'Move down', () => change('down')))
     }
-    if (selected) tools.append(button('text', '', 'Show in the text', () => send('text', selected)), button('remove', '', 'Delete (Del)', remove))
+    if (paintable) tools.append(button('color', '', 'Colour', openColors))
+    if (selected) tools.append(...(also.length ? [] : [button('text', '', 'Show in the text', () => send('text', selected))]), button('remove', '', 'Delete (Del)', remove))
     if (selected && tell) send('reveal', selected)
-    say(!selected ? HELP[model?.steps ? 'steps' : 'shapes'] : item?.fields && selected.step !== undefined ? titleOf(item) : selected.alias ? `${item?.kind ?? ''} ${nameOf(selected.alias)}`.trim() : `${nameOf(selected.link.from)} to ${nameOf(selected.link.to)}`)
+    say(also.length ? `${also.length + 1} elements selected` : !selected ? HELP[model?.steps ? 'steps' : 'shapes'] : item?.fields && selected.step !== undefined ? titleOf(item) : selected.alias ? `${item?.kind ?? ''} ${nameOf(selected.alias)}`.trim() : `${nameOf(selected.link.from)} to ${nameOf(selected.link.to)}`)
     overlay()
 }
 const act = (type, more) => { closeAll(); send(type, more) }
 const change = (what) => act('link', { link: selected.link, change: what })
-const remove = () => { const gone = selected; select(null); gone.step !== undefined ? act('step', { ...gone, change: 'remove' }) : act('remove', gone) }
+const remove = () => { const gone = selected, aliases = chosen(); select(null); gone.step !== undefined ? act('step', { ...gone, change: 'remove' }) : act('remove', gone.link ? gone : { aliases }) }
 
 /* ---- Forms ---- */
 
@@ -370,6 +391,35 @@ function openForm({ title, fields, extra = [], ok, done, at }) {
     overlay()
     Object.values(inputs)[0].focus()
     Object.values(inputs)[0].select?.()
+}
+const canGroup = () => !!model?.palettes.some(p => p.groups.length)
+/** Puts what is selected in a new group. */
+function openGroup() {
+    const aliases = chosen(), kinds = picker('Kind', model.palettes.flatMap(p => p.groups).map(k => [k.kind, k.kind.replace(/_/g, ' ')]))
+    kinds.control.selectedIndex = 0
+    openForm({ title: aliases.length > 1 ? `Group ${aliases.length} elements` : `Group ${nameOf(aliases[0])}`, fields: { label: '' }, extra: [kinds], ok: 'Group', at: rectOf(shapeOf(selected)),
+        done: values => filled(values) ? send('group', { aliases, kind: kinds.control.value, values }) : false })
+}
+/** Soft colours fill shapes, strong ones are for thin arrows. */
+const COLORS = [['Red', '#ffcdd2', '#c62828'], ['Orange', '#ffe0b2', '#ef6c00'], ['Yellow', '#fff9c4', '#f9a825'], ['Green', '#c8e6c9', '#2e7d32'], ['Blue', '#bbdefb', '#1565c0'], ['Purple', '#e1bee7', '#6a1b9a'], ['Grey', '#e0e0e0', '#616161']]
+function openColors() {
+    const target = selected.link ? { link: selected.link } : { aliases: chosen() }, now = itemOf(selected)?.color?.toLowerCase(), at = rectOf(shapeOf(selected)), form = $('form')
+    remember()
+    $('palette').style.display = $('tools').style.display = 'none'
+    const swatch = ([name, soft, strong]) => {
+        const color = selected.link ? strong : soft, b = button('', '', name, () => act('color', { ...target, color }))
+        b.style.background = b.dataset.color = color
+        b.setAttribute('aria-pressed', String(now === color))
+        return b
+    }
+    const other = el('input', { type: 'color', title: 'Another colour', value: /^#[0-9a-f]{6}$/.test(now) ? now : '#ffffff', onchange: () => act('color', { ...target, color: other.value }) })
+    other.setAttribute('aria-label', other.title)
+    form.onsubmit = e => e.preventDefault()
+    form.replaceChildren(el('h2', { id: 'form-title', textContent: 'Colour' }), el('div', { className: 'swatches' }, ...COLORS.map(swatch), other),
+        el('div', { className: 'end' }, button('', 'Cancel', 'Cancel (Esc)', closeAll), button('', 'No colour', 'Back to the usual colour', () => act('color', { ...target, color: '' }))))
+    place(form, at)
+    overlay()
+    form.querySelector('button').focus()
 }
 function openEdit() {
     const target = selected, item = itemOf(target)
@@ -534,19 +584,26 @@ canvas.addEventListener('pointerdown', e => {
         link(null)
         return target?.alias && openLink(from, target.alias, rectOf(shapeOf(target)))
     }
-    if (!e.button) select(target)
+    const all = chosen(), listed = !!target?.alias && all.includes(target.alias)
+    if (!e.button && target?.alias && all.length && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+        const [first, ...others] = listed ? all.filter(a => a !== target.alias) : [target.alias, ...all]
+        select(first ? { alias: first } : null, false, others)
+        return start(e, { alias: target.alias, fixed: true }) // focus does not select while the button is down
+    }
+    // A press on one of several may drag them all: the selection changes on release
+    if (!e.button && !(listed && also.length)) select(target)
     if (target?.alias) {
         // From the line of a participant, the message goes after the ones above
         const messages = g.classList.contains('lifeline') ? targets().filter(t => t.classList.contains('message')) : []
         const above = messages.filter(t => t.getBoundingClientRect().bottom < e.clientY).at(-1)
         const after = above ? targetOf(above).link.line : messages.length ? targetOf(messages[0]).link.line - 1 : undefined
-        start(e, { alias: target.alias, after })
+        start(e, { alias: target.alias, after, aliases: chosen() })
     } else if (target?.step !== undefined) start(e, { step: target.step })
     else if (!target) start(e, { pan: [canvas.scrollLeft, canvas.scrollTop] })
 })
 /** What dropping here does: { text, run, g } */
 function dropAt(e) {
-    const { alias, dot, after, step: drag0 } = drag
+    const { alias, aliases = [alias], dot, after, step: drag0 } = drag
     const g = pickAt(e.clientX, e.clientY), over = targetOf(g)
     if (!canvas.contains(document.elementFromPoint(e.clientX, e.clientY))) return
     if (drag.step !== undefined) {
@@ -559,18 +616,18 @@ function dropAt(e) {
     if (over.alias === alias) return dot && model.type !== 'DESCRIPTION' ? { g, text: 'Connect to itself', run: () => openLink(alias, alias, point(e)) } : undefined
     const group = model?.elements[over.alias]?.container
     if (group && !dot) {
-        if (itemOf({ alias })?.parent === over.alias) return
-        return { g, text: `Move into ${nameOf(over.alias)}`, run: () => send('move', { alias, parent: over.alias }) }
+        if (aliases.every(a => itemOf({ alias: a })?.parent === over.alias)) return
+        return { g, text: `Move into ${nameOf(over.alias)}`, run: () => send('move', { aliases, parent: over.alias }) }
     }
     // In the empty part of the group both are in, a dot makes a new element there
     if (group && itemOf({ alias })?.parent === over.alias) return { text: 'New connected element', run: () => openPalette({ from: alias, parent: over.alias, at: point(e) }) }
     return { g: shapeOf(over), text: `Connect to ${nameOf(over.alias)}`, run: () => openLink(alias, over.alias, point(e), after) }
 }
 function dropAtBackground(e) {
-    const { alias, dot } = drag
+    const { alias, aliases = [alias], dot } = drag
     if (dot) return { text: 'New connected element', run: () => openPalette({ from: alias, at: point(e) }) }
-    const parent = itemOf({ alias })?.parent
-    return parent ? { text: `Take out of ${nameOf(parent)}`, run: () => send('move', { alias }) } : undefined
+    const parent = aliases.map(a => itemOf({ alias: a })?.parent).find(Boolean)
+    return parent ? { text: `Take out of ${nameOf(parent)}`, run: () => send('move', { aliases }) } : undefined
 }
 window.addEventListener('pointermove', e => {
     if (!drag) {
@@ -581,6 +638,7 @@ window.addEventListener('pointermove', e => {
         if (linking) frame($('target'), target?.alias && target.alias !== linking ? shapeOf(target) : null)
         return
     }
+    if (drag.fixed) return
     if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return
     drag.on = true
     if (drag.pan) {
@@ -606,8 +664,9 @@ function stop() {
 }
 window.addEventListener('pointerup', e => {
     if (!drag) return
-    const drop = drag.on && !drag.pan ? dropAt(e) : null
+    const drop = drag.on && !drag.pan ? dropAt(e) : null, one = !drag.on && !drag.fixed && drag.aliases?.length > 1 && drag.alias
     stop()
+    if (one) select({ alias: one })
     drop?.run()
 })
 window.addEventListener('pointercancel', stop)
@@ -676,6 +735,7 @@ window.addEventListener('keydown', e => {
     if (ctrl && (key === 'y' || (key === 'z' && e.shiftKey))) run(() => act('redo'))
     else if (ctrl && key === 'z') run(() => act('undo'))
     else if (ctrl && key === 'd' && selected?.alias) run(() => act('duplicate', selected))
+    else if (ctrl && key === 'a' && !model?.steps) run(() => { const [first, ...others] = new Set(targets().map(g => targetOf(g).alias).filter(Boolean)); if (first) select({ alias: first }, false, others) })
     else if (ctrl && (key === '+' || key === '=')) run(() => setZoom(zoom * 1.2))
     else if (ctrl && key === '-') run(() => setZoom(zoom / 1.2))
     else if (ctrl && key === '0') run(fit)
@@ -685,7 +745,8 @@ window.addEventListener('keydown', e => {
         const target = targetOf(e.target.closest?.('[data-pick]'))
         if (linking && target?.alias) run(() => { const from = linking; link(null); openLink(from, target.alias, rectOf(shapeOf(target))) })
         else if (selected) run(openEdit)
-    } else if (key === 'a') run(() => openPalette(selected?.alias && itemOf(selected)?.container ? { at: rectOf(shapeOf(selected)) } : {}))
+    } else if (key === 'g' && selected?.alias && canGroup()) run(openGroup)
+    else if (key === 'a') run(() => openPalette(selected?.alias && itemOf(selected)?.container ? { at: rectOf(shapeOf(selected)) } : {}))
     else if (key === 'c' && selected?.alias) run(() => link(selected.alias))
     else if (key === 'r' && selected?.link) run(() => change('reverse'))
 })
@@ -745,7 +806,9 @@ window.addEventListener('message', ({ data }) => {
     const still = (t) => t && targets().some(g => same(targetOf(g), t))
     const open = isOpen('form') || isOpen('palette')
     const wanted = data.select ?? selected
-    if (!open) select(still(wanted) ? wanted : null, false)
+    // The selected elements that are still there stay so, unless an action chose another one
+    const kept = data.select ? [] : chosen().filter(alias => still({ alias }))
+    if (!open) kept.length ? select({ alias: kept[0] }, false, kept.slice(1)) : select(still(wanted) ? wanted : null, false)
     if (!open && (focused || data.select) && still(wanted)) shapeOf(wanted)?.focus({ preventScroll: !data.select })
     if (data.select && !open) shapeOf(wanted)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 })
