@@ -416,11 +416,23 @@ function rememberPlace(context, document, block, place) {
     else if (key) return context.globalState.update(`outline:${key}`, place)
 }
 
-/** Runs `task` with the API key of this Outline, asked once and kept by VS Code in the keychain. Undefined when cancelled. */
+/** Runs `task` with the API key of this Outline: OUTLINE_API_KEY, or a key asked once and kept by VS Code in the keychain. Undefined when cancelled. */
 async function withOutline(context, origin, title, task) {
-    const secret = `outline:${origin}`
+    const secret = `outline:${origin}`, allowed = `outlineEnv:${origin}`
+    let fromEnv = process.env.OUTLINE_API_KEY?.trim()
     for (let refused = false; ; refused = true) {
-        let key = refused ? undefined : await context.secrets.get(secret)
+        const stored = await context.secrets.get(secret)
+        // The server comes from a pasted link: the key of the environment only goes where the user agreed
+        if (fromEnv && !stored && !context.globalState.get(allowed)) {
+            const use = 'Use OUTLINE_API_KEY', other = 'Enter Another Key'
+            const answer = await vscode.window.showWarningMessage(`Send the key in OUTLINE_API_KEY to ${origin}?`,
+                { modal: true, detail: 'Accept only if this is your Outline server. You are asked once for each server.' }, use, other)
+            if (!answer) return
+            if (answer === use) await context.globalState.update(allowed, true)
+        }
+        const env = fromEnv && context.globalState.get(allowed) ? fromEnv : undefined
+        fromEnv = undefined // one try
+        let key = env || stored
         if (!key) {
             key = (await vscode.window.showInputBox({
                 title: `API key for ${origin}`, password: true, ignoreFocusOut: true,
@@ -430,11 +442,11 @@ async function withOutline(context, origin, title, task) {
         }
         try {
             const result = await withProgress(title, () => task(new Outline(origin, key)))
-            await context.secrets.store(secret, key)
+            if (key !== env) await context.secrets.store(secret, key)
             return result
         } catch (e) {
             if (e.status !== 401) throw e
-            await context.secrets.delete(secret)
+            if (key !== env) await context.secrets.delete(secret)
         }
     }
 }

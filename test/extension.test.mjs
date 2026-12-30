@@ -68,6 +68,7 @@ function doc(text) {
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'home-'))
 process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude')
 os.homedir = () => home
+delete process.env.OUTLINE_API_KEY // the key of the developer must not reach the tests
 const context = { subscriptions: [], extensionPath: fileURLToPath(new URL('../vscode', import.meta.url)), extension: { packageJSON: { version: '1.2.3' } } }
 
 /** require() for the files of the extension, with the fake in place of `vscode`. */
@@ -242,6 +243,35 @@ test('Outline: opens a diagram, sends it back to the same place, and asks when i
     assert.match(warnings[0], /replaced or removed/)
     assert.equal(state.text, `${address('theirs')}\n\n![diagram](/api/attachments.redirect?id=mine)`)
     assert.deepEqual(errors, [])
+})
+
+test('Outline: OUTLINE_API_KEY is sent only to a server the user agreed to, and never stored', { skip: !built && 'run the build first' }, async (t) => {
+    const state = await fakeOutline(t, { text: '![x](/api/attachments.redirect?id=a)', files: { a: png('@startuml\nclass A\n@enduml') } })
+    t.after(() => { delete process.env.OUTLINE_API_KEY })
+    const secrets = new Map(), agreed = new Map(), errors = [], inputs = []
+    let consent, asked = 0, opened = 0
+    context.secrets = { get: async (k) => secrets.get(k), store: async (k, v) => { secrets.set(k, v) }, delete: async (k) => { secrets.delete(k) } }
+    context.globalState = { get: (k) => agreed.get(k), update: async (k, v) => { agreed.set(k, v) } }
+    vscode.ProgressLocation = {}
+    vscode.workspace.openTextDocument = async ({ content }) => Object.assign(doc(content), { isUntitled: true })
+    Object.assign(vscode.window, {
+        withProgress: (_options, task) => task(), showInputBox: async () => inputs.shift(), showQuickPick: async (items) => items[0],
+        showTextDocument: async () => { opened++ }, showErrorMessage: async (m) => { errors.push(m) },
+        showWarningMessage: async () => { asked++; return consent },
+    })
+    const open = async (...keys) => { inputs.splice(0, Infinity, `${state.origin}/doc/d`, ...keys); await commands['plantumlHelpers.openFromOutline']() }
+
+    process.env.OUTLINE_API_KEY = 'good'
+    await open() // the question is closed
+    assert.deepEqual([asked, opened, agreed.size], [1, 0, 0])
+    consent = 'Use OUTLINE_API_KEY'
+    await open()
+    await open() // not asked again
+    assert.deepEqual([asked, opened, secrets.size], [2, 2, 0])
+
+    process.env.OUTLINE_API_KEY = 'expired'
+    await open('good') // refused: asks for a key, and keeps that one
+    assert.deepEqual([opened, [...secrets.values()], errors], [3, ['good'], []])
 })
 
 test('Keycloak: draws the roles of the chosen clients', { skip: !built && 'run the build first' }, async (t) => {
