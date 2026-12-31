@@ -132,6 +132,7 @@ async function scenario() {
     const inside = () => window.addEventListener('message', async (e) => {
         if (!e.data.test) return
         e.stopImmediatePropagation()
+        if (e.data.test === 'look') return parent.postMessage({ look: getComputedStyle(document.querySelector('#canvas')).backgroundColor }, '*')
         const find = async (selector) => { for (;;) { const found = document.querySelector(selector); if (found) return found; await new Promise(r => setTimeout(r, 50)) } }
         ;(await find('#add:not(:disabled)')).click()
         ;(await find('#palette .grid button')).click()
@@ -198,6 +199,43 @@ async function scenario() {
         result.png = (await draw('png')).size > 1000
         type('@startuml\n!pragma layout elk\n!include <C4/C4_Container>\nPerson(u, "User")\nContainer(a, "App", "Go")\nRel(u, a, "Uses")\n@enduml\n')
         result.c4 = /Uses/.test(await (await draw('svg')).text())
+        // Several diagrams: the list, the cursor and the exports are about the same one
+        const change = (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event('change')) }
+        type('@startuml first\ncomponent One\n@enduml\n')
+        const single = $('list').hidden
+        $('more').click()
+        act({ type: 'add', kind: 'node', values: { label: 'Early' } }) // from the page of the first diagram: ignored
+        type($('text').value.replace('@startuml\n\n', '@startuml\ntitle Second\ncomponent Two\n'))
+        const texts = async () => { const svg = await (await draw('svg')).text(); return ['One', 'Two'].filter(name => svg.includes(name)) }
+        const seen = [single, $('list').hidden, [...$('list').options].map(o => o.text), $('list').value, await texts()]
+        await until('the shape in the second diagram', () => $('text').value.includes('Late') || act({ type: 'add', kind: 'node', values: { label: 'Late' } }) && false)
+        seen.push($('text').value.indexOf('Late') > $('text').value.indexOf('Second'), $('text').value.includes('Early'))
+        act({ type: 'undo' })
+        await until('undo in the second diagram', () => !$('text').value.includes('Late'))
+        seen.push($('list').value)
+        $('text').setSelectionRange(3, 3)
+        await until('the first diagram', () => $('list').value === '0')
+        seen.push(await texts())
+        change('list', '1')
+        seen.push($('text').selectionStart === $('text').value.lastIndexOf('@startuml'), await texts())
+        result.several = seen
+        // A theme is for the diagram that is shown, and is in the exports
+        change('theme', 'blueprint')
+        const picture = await createImageBitmap(await draw('png')), pixel = new OffscreenCanvas(1, 1).getContext('2d')
+        pixel.drawImage(picture, 0, 0)
+        result.theme = [$('theme').options.length > 30, /component One\n@enduml\n\n@startuml\n!theme blueprint\n/.test($('text').value), pixel.getImageData(0, 0, 1, 1).data[0] < 60]
+        change('list', '0')
+        result.theme.push($('theme').value)
+        change('list', '1')
+        result.theme.push($('theme').value)
+        change('theme', '')
+        result.theme.push($('text').value.includes('!theme'))
+        const inFrame = () => new Promise(resolve => {
+            window.addEventListener('message', function heard({ data }) { if (data.look) { window.removeEventListener('message', heard); resolve(data.look) } })
+            $('visual').contentWindow.postMessage({ test: 'look' }, '*')
+        })
+        result.look = []
+        for (const look of ['dark', 'light']) { change('look', look); result.look.push(getComputedStyle(document.body).backgroundColor, await inFrame()) }
         type('@startuml\nfoo bar baz\n@enduml\n')
         $('message').textContent = ''
         $('svg').click()
@@ -231,6 +269,8 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
     })
     const { failure, error, ...others } = await result
     assert.equal(failure, undefined)
-    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: ['text', 'horizontal', 50, 0], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true })
+    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: ['text', 'horizontal', 50, 0], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true,
+        several: [true, false, ['1. first', '2. Second'], '1', ['Two'], true, false, '1', ['One'], true, ['Two']],
+        theme: [true, true, true, '', 'blueprint', false], look: ['rgb(30, 30, 30)', 'rgb(30, 30, 30)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'] })
     assert.match(error, /line 2: .*Syntax Error/)
 })

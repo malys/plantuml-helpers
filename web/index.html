@@ -11,7 +11,7 @@
 body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; font: 13px system-ui, sans-serif; color: #222; background: #fff; }
 header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; background: #f3f3f3; border-bottom: 1px solid #ccc; }
 h1 { margin: 0 8px 0 0; font-size: 14px; }
-button, input { min-height: 28px; padding: 3px 9px; font: inherit; color: inherit; border: 1px solid #999; border-radius: 4px; background: #fff; }
+button, input, select { min-height: 28px; padding: 3px 9px; font: inherit; color: inherit; border: 1px solid #999; border-radius: 4px; background: #fff; }
 button { cursor: pointer; }
 button:hover { background: #e8e8e8; }
 :focus-visible { outline: 2px solid #0078d4; outline-offset: -1px; }
@@ -34,6 +34,28 @@ main { flex: 1; min-height: 0; display: flex; }
 .arrow { color: #0b6e6e; }
 .macro { color: #6b4fa0; }
 .keyword { color: #0000d0; }
+#list { max-width: 220px; }
+#theme { max-width: 150px; }
+[hidden] { display: none !important; }
+.dark { color-scheme: dark; }
+.dark body { color: #ccc; background: #1e1e1e; }
+.dark header { background: #2a2a2b; }
+.dark :is(header, #code) { border-color: #4d4d4d; }
+.dark :is(button, input, select) { background: #3a3a3b; border-color: #6b6b6b; }
+.dark button:hover { background: #4a4a4b; }
+.dark #privacy { color: #a6a6a6; }
+.dark header a { color: #6cb6ff; }
+.dark #text { caret-color: #fff; }
+.dark #message { background: #555; }
+.dark #message.error { background: #a31515; }
+.dark .comment { color: #7fb069; }
+.dark .directive { color: #d197cc; }
+.dark .string { color: #ce9178; }
+.dark .stereotype { color: #d7ba7d; }
+.dark .color { color: #e8a56c; }
+.dark .arrow { color: #4ec9b0; }
+.dark .macro { color: #c3b0f0; }
+.dark .keyword { color: #6cb0f0; }
 @media (forced-colors: active) { #colors { display: none; } #text { color: CanvasText; } }
 #visual { flex: 1; min-width: 0; border: 0; }
 #message { position: fixed; z-index: 1; left: 50%; bottom: 40px; transform: translateX(-50%); max-width: 80%; padding: 8px 14px; border-radius: 4px; color: #fff; background: #333; }
@@ -53,9 +75,13 @@ main { flex: 1; min-height: 0; display: flex; }
 <button id="open">Open</button>
 <input id="file" type="file" accept=".puml,.plantuml,.pu,.iuml,.wsd,.txt" hidden>
 <input id="name" aria-label="File name" size="18">
+<select id="list" aria-label="Diagram of the file" hidden></select>
+<button id="more" title="Add a diagram to this file">Add diagram</button>
 <button id="puml">Save .puml</button>
 <button id="svg">SVG</button>
 <button id="png">PNG</button>
+<label>Theme <select id="theme"><option value="">Default</option></select></label>
+<label>Editor <select id="look"><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 <label>Server (optional) <input id="server" type="url" placeholder="https://plantuml.example.com" aria-describedby="privacy"></label>
 <span id="privacy"></span>
 <a href="https://github.com/malys/plantuml-helpers">VS Code extension</a>

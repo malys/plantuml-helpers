@@ -137,6 +137,11 @@ test('layout: ELK switch and style can be undone', () => {
     assert.equal(core.toggleElk('@startuml\n!pragma layout smetana\na\n@enduml'), '@startuml\n!pragma layout elk\na\n@enduml')
     assert.ok(core.toggleStyle(text).startsWith(`@startuml\n!include <C4/C4_Container>\n<style>`))
     assert.equal(core.toggleStyle(core.toggleStyle(text)), text)
+    const themed = core.setTheme(core.toggleStyle(text), 'cerulean')
+    assert.ok(themed.startsWith('@startuml\n!include <C4/C4_Container>\n!theme cerulean\nPerson'), 'after the include, without the style that hides it')
+    assert.deepEqual([text, themed, core.toggleStyle(themed), '@startuml\n!theme a from <b>\n@enduml', "@startuml\n' !theme a\n@enduml"].map(core.themeOf), ['', 'cerulean', '', 'a', ''])
+    assert.equal(core.setTheme(core.setTheme(themed, 'mars'), ''), text)
+    assert.ok(core.setTheme(core.toggleStyle(text), '').includes(core.STYLE), 'no theme: the style stays')
 })
 
 test('layout clean-up removes the manual placement, and nothing else', () => {

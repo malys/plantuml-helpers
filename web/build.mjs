@@ -20,6 +20,8 @@ fs.writeFileSync(path.join(site, 'modules.js'), [
     ...['core', 'edit', 'lines', 'icons', 'visual'].map(name => asModule(`./${name}.js`, read(`vscode/${name}.js`))),
     ...['elk', 'highlight', 'render'].map(name => asModule(`./${name}.js`, read(`web/${name}.js`))),
     asModule('./snippets/architecture.json', `module.exports = ${read('vscode/snippets/architecture.json')}`),
+    // The themes this version of PlantUML has
+    `MODULES.themes = ${JSON.stringify([...fs.readFileSync(path.join(engine, 'themes.js'), 'utf8').matchAll(/PLANTUML_THEMES\["([\w-]+)"\]=/g)].map(m => m[1]).filter(name => name !== '_none_'))}\n`,
     `MODULES['visual.html'] = ${JSON.stringify(read('vscode/visual.html'))}\n`,
 ].join(''))
 // Only loaded for the first diagram with ELK

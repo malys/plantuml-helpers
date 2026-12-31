@@ -44,7 +44,8 @@ function openVisualEditor({ catalog, libraries, plantumlEnv }) {
     const { document } = editor
     // The diagram the cursor is in, followed by its rank when the text moves
     const at = document.offsetAt(editor.selection.active)
-    const rank = Math.max(0, core.blocks(document.getText()).findIndex(b => at >= b.start && at <= b.end))
+    let rank = Math.max(0, core.blocks(document.getText()).findIndex(b => at >= b.start && at <= b.end))
+    let shown = rank // the diagram on the page: what is done there is never for another one
     /** `text` always has Unix line ends, `raw` is what the file holds. */
     const block = () => {
         const found = core.blocks(document.getText())[rank]
@@ -122,6 +123,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv }) {
         const drawn = svg && !svg.includes('Welcome to PlantUML') && /<text|<rect|<path|<ellipse|<polygon/.test(svg)
         type = svg?.match(/data-diagram-type="(\w+)"/)?.[1] ?? start ?? (drawn || !svg ? (Object.values(STARTS).includes(type) || type === 'OTHER' ? 'DESCRIPTION' : type) : 'DESCRIPTION')
         const model = describe(current.text)
+        shown = rank
         if (png) return panel.webview.postMessage({ image: `data:image/png;base64,${result.image.toString('base64')}`, model })
         if (model.empty && !drawn) return panel.webview.postMessage({ model })
         panel.webview.postMessage(svg ? { svg, model, select }
@@ -333,13 +335,24 @@ function openVisualEditor({ catalog, libraries, plantumlEnv }) {
         // One action at a time: each starts from the text the previous one left
         panel.webview.onDidReceiveMessage(({ type: action, ...target }) => queue = queue.then(async () => {
             const before = block()
-            if (!Object.hasOwn(actions, action) || (!before && action !== 'ready')) return
+            if (!Object.hasOwn(actions, action) || (action !== 'ready' && (!before || shown !== rank))) return
             try { await actions[action](before, target) } catch (e) { vscode.window.showErrorMessage(`Visual editor: ${e.message}`) }
         })),
         vscode.workspace.onDidChangeTextDocument(e => { if (e.document === document) later() }),
         vscode.workspace.onDidCloseTextDocument(d => { if (d === document) panel.dispose() }),
     ]
     panel.onDidDispose(() => { turn++; clearTimeout(timer); subscriptions.forEach(s => s.dispose()) })
+    return {
+        /** Goes to another diagram of the file. */
+        show(next) {
+            if (next === rank) return
+            rank = next
+            select = undefined
+            type = 'DESCRIPTION'
+            panel.webview.postMessage({ other: true })
+            refresh()
+        },
+    }
 }
 
 module.exports = openVisualEditor

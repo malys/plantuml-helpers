@@ -600,7 +600,7 @@ function activate(context) {
         vscode.commands.registerCommand('plantumlHelpers.newDiagram', newDiagram),
         vscode.commands.registerCommand('plantumlHelpers.newFromKeycloak', newFromKeycloak),
         vscode.commands.registerCommand('plantumlHelpers.insertIcon', insertIcon),
-        vscode.commands.registerCommand('plantumlHelpers.visualEditor', () => openVisualEditor({ catalog: catalog(), libraries, plantumlEnv })),
+        vscode.commands.registerCommand('plantumlHelpers.visualEditor', () => void openVisualEditor({ catalog: catalog(), libraries, plantumlEnv })),
         vscode.commands.registerCommand('plantumlHelpers.toggleElk', () => toggleElk(context)),
         vscode.commands.registerCommand('plantumlHelpers.cleanLayout', cleanLayout),
         vscode.commands.registerCommand('plantumlHelpers.toggleStyle', () => rewrite(core.toggleStyle)),

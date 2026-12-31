@@ -775,6 +775,13 @@ window.addEventListener('message', ({ data }) => {
         for (const b of document.querySelectorAll('[data-icon]')) if (data.pictures[b.dataset.icon]) b.querySelector('svg, img').replaceWith(el('img', { src: data.pictures[b.dataset.icon], alt: '' }))
         return
     }
+    if (data.other) { // another diagram comes: nothing of this one stays
+        for (const id of ['form', 'palette']) $(id).style.display = 'none'
+        opener = model = null
+        fitted = true
+        paper.replaceChildren()
+        return select(null, false)
+    }
     document.body.classList.toggle('busy', !!data.busy)
     if (data.busy) return
     if (data.model) model = data.model

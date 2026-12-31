@@ -433,6 +433,15 @@ function toggleStyle(blockText) {
     return `${blockText.slice(0, at)}${STYLE}\n${blockText.slice(at)}`
 }
 
+const REGEX_THEME = /^[ \t]*!theme[ \t]+(\S+)[^\n]*\n/m
+/** The theme that gives its colours to a diagram. The common style hides all the colours of a theme. */
+const themeOf = (blockText) => blockText.includes(STYLE) ? '' : blockText.match(REGEX_THEME)?.[1] ?? ''
+/** Sets the theme, or removes it when `name` is empty. After the includes: C4 would replace its colours. */
+function setTheme(blockText, name) {
+    const text = blockText.replace(new RegExp(REGEX_THEME, 'gm'), '').replace(name ? `${STYLE}\n` : '', ''), at = includeOffset(text)
+    return name ? `${text.slice(0, at)}!theme ${name}\n${text.slice(at)}` : text
+}
+
 // An arrow with a direction: `-R->`, `.up.>`, `-[#red]left->`, `<==D==>`
 const REGEX_DIRECTION = /"[^"]*"|(?<=[\s"\])])([<|*o#x{}+^(0@]*)([-.=~])[-.=~]*(\[[^\]]*\])?(?:left|right|up|down|le|ri|do|[lrud])(\[[^\]]*\])?[-.=~]+([>|*o#x{}+^)0@]*)(?=[\s"[(])/gi
 const REGEX_HIDDEN = /^\s*(.+?)\s*[-.=~]+\[[^\]]*\bhidden\b[^\]]*\]\w*[-.=~]*>?\s*(.+?)\s*$/
@@ -465,4 +474,4 @@ function change(before, after) {
     return { from, to: before.length - to, text: after.slice(from, after.length - to) }
 }
 
-module.exports = { STYLE, stepOf, toggleElk, toggleStyle, cleanLayout, change, Catalog, DEFAULT_LIBRARIES, blockAt, blocks, includeOffset, splitArgs, paramsOf, paramName, callSnippet, iconSnippet, iconInsertion, expand, bestSignature, blankComments, isContainer, callAt, activeParameter, lint }
+module.exports = { STYLE, stepOf, toggleElk, toggleStyle, themeOf, setTheme, cleanLayout, change, Catalog, DEFAULT_LIBRARIES, blockAt, blocks, includeOffset, splitArgs, paramsOf, paramName, callSnippet, iconSnippet, iconInsertion, expand, bestSignature, blankComments, isContainer, callAt, activeParameter, lint }
