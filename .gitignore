@@ -1,6 +1,7 @@
 /.vscode/
 /node_modules/
 /release/
+/site/
 /vscode/data/
 *.vsix
 

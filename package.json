@@ -27,5 +27,8 @@
     "cli-color": "^2.0.4",
     "pdf-parse-fork": "^1.2.0",
     "zx": "^7.2.3"
+  },
+  "devDependencies": {
+    "elkjs": "0.12.2"
   }
 }
