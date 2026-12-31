@@ -16,7 +16,11 @@ function tell(message, isError) {
 // ---- The text, with one history for what is typed and what the visual editor changes
 const listeners = new Set()
 let history = [{ text: EMPTY, at: 0 }], now = 0, typedAt = 0
+// ponytail: the whole text is coloured again at each change, by line if very long files get slow
+const paint = () => $('colors').replaceChildren(...need('./highlight.js').pieces(area.value).map(([className, textContent]) => className ? Object.assign(document.createElement('span'), { className, textContent }) : textContent))
+area.addEventListener('scroll', () => { $('colors').style.transform = `translate(${-area.scrollLeft}px, ${-area.scrollTop}px)` })
 function changed() {
+    paint()
     store('text', area.value)
     for (const listener of listeners) listener({ document: textDocument })
 }
@@ -229,6 +233,7 @@ const showPrivacy = () => { $('privacy').textContent = $('server').value ? 'Diag
 
 async function start() {
     area.value = stored('text') || EMPTY
+    paint()
     history = [{ text: area.value, at: 0 }]
     area.setSelectionRange(0, 0)
     $('name').value = stored('name') || 'diagram.puml'

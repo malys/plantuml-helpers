@@ -18,7 +18,7 @@ fs.mkdirSync(path.join(site, 'engine'), { recursive: true })
 fs.writeFileSync(path.join(site, 'modules.js'), [
     'const MODULES = {}\n',
     ...['core', 'edit', 'lines', 'icons', 'visual'].map(name => asModule(`./${name}.js`, read(`vscode/${name}.js`))),
-    ...['elk', 'render'].map(name => asModule(`./${name}.js`, read(`web/${name}.js`))),
+    ...['elk', 'highlight', 'render'].map(name => asModule(`./${name}.js`, read(`web/${name}.js`))),
     asModule('./snippets/architecture.json', `module.exports = ${read('vscode/snippets/architecture.json')}`),
     `MODULES['visual.html'] = ${JSON.stringify(read('vscode/visual.html'))}\n`,
 ].join(''))

@@ -17,7 +17,7 @@ const page = (file) => {
     new Function('module', 'exports', 'require', fs.readFileSync(path.join(root, 'web', file), 'utf8'))(module, module.exports, (id) => require(path.join(root, 'vscode', id)))
     return module.exports
 }
-const { typeOf, errorOf, encode, runWith } = page('render.js'), { parseDot, layoutWith } = page('elk.js')
+const { typeOf, errorOf, encode, runWith } = page('render.js'), { parseDot, layoutWith } = page('elk.js'), { pieces } = page('highlight.js')
 const label = (color, width, height) => `<<TABLE BGCOLOR="${color}" FIXEDSIZE="TRUE" WIDTH="${width}" HEIGHT="${height}"><TR><TD></TD></TR></TABLE>>`
 // As PlantUML 1.2026.10 writes it: a group with a title and a port, a state, a table with a named row, a use case
 const DOT = `digraph unix {
@@ -73,6 +73,38 @@ test('the type of the diagram and its errors are read from the image and the tex
     assert.equal(errorOf('<rect fill="#33FF02"/><text x="1">[From textarea (line 2) ]</text><text>foo</text><text> Syntax &lt;Error&gt;</text>'), 'line 2: Syntax <Error>')
 })
 
+test('the text is coloured without changing it', () => {
+    const text = `@startuml
+' a "comment"
+!include <C4/C4_Container>
+skinparam backgroundColor #EEE
+actor "The User" as u <<admin>>
+class node_1
+u --> node_1 : it's a note
+A -[#red]left-> B
+A->B
+A->>B
+C <|-- D
+E ||--o{ F
+Person(p, "P")
+/' several
+lines '/
+state x
+@enduml
+/' not closed`
+    const found = pieces(text), all = (kind) => found.filter(p => p[0] === kind).map(p => p[1])
+    assert.equal(found.map(p => p[1]).join(''), text)
+    assert.deepEqual(all('comment'), ['\' a "comment"', "/' several\nlines '/", "/' not closed"])
+    assert.deepEqual(all('directive'), ['@startuml', '!include', '@enduml'])
+    assert.deepEqual(all('string'), ['<C4/C4_Container>', '"The User"', '"P"'])
+    assert.deepEqual(all('keyword'), ['skinparam', 'actor', 'as', 'class', 'note', 'state'])
+    assert.deepEqual(all('arrow'), ['-->', '-[#red]left->', '->', '->>', '<|--', '||--o{'])
+    assert.deepEqual([all('color'), all('stereotype'), all('macro')], [['#EEE'], ['<<admin>>'], ['Person']])
+    const started = performance.now()
+    for (const nasty of ['-', '<', '"', '#', '|', "/'", 'a', '.-', '<<', '<$', '-[', '!include <', ' <']) assert.equal(pieces(nasty.repeat(50000)).map(p => p[1]).join('').length, nasty.length * 50000)
+    assert.ok(performance.now() - started < 5000, 'colouring is slow')
+})
+
 test('a server gets the diagram, and says what is wrong', async (t) => {
     const text = '@startuml\nA -> é\n@enduml', encoded = await encode(text)
     const to = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_', from = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
@@ -124,6 +156,25 @@ async function scenario() {
         const draw = async (format) => { blobs.length = 0; $(format).click(); return until(`${format} image`, () => blobs.find(b => b.type === { svg: 'image/svg+xml', png: 'image/png' }[format])) }
         await until('the visual editor', () => Promise.race([ready, new Promise(r => setTimeout(r, 50))]))
         const boxes = '@startuml\nleft to right direction\ncomponent A\ncomponent B\npackage P {\n  component C\n}\nA --> B\nA --> C : to\n@enduml\n'
+        type(boxes)
+        const colors = $('colors'), [above, under] = [$('text'), colors].map(e => getComputedStyle(e))
+        result.colors = colors.textContent === boxes && !!colors.querySelector('.keyword') && !!colors.querySelector('.arrow')
+        // A letter must be under the caret: same font, same place, also after a scroll
+        result.aligned = ['fontFamily', 'fontSize', 'lineHeight', 'letterSpacing', 'paddingLeft', 'paddingTop', 'tabSize', 'whiteSpace'].filter(k => above[k] !== under[k])
+        type(`@startuml\n${`' ${'long '.repeat(60)}\n`.repeat(200)}@enduml`)
+        $('text').scrollTop = 1e6; $('text').scrollLeft = 1e6
+        await until('the scroll', () => colors.style.transform === `translate(${-$('text').scrollLeft}px, ${-$('text').scrollTop}px)` && $('text').scrollTop > 1000 && $('text').scrollLeft > 100)
+        // The letters of 202 long lines take the same room in both, less than half a line or two letters apart
+        const range = document.createRange()
+        range.selectNodeContents(colors)
+        const { width, height } = range.getBoundingClientRect(), padding = 20
+        const gaps = [$('text').scrollHeight - padding - height, $('text').scrollWidth - padding - width]
+        result.size = Math.abs(gaps[0]) < 9 && Math.abs(gaps[1]) < 14 || gaps
+        // The corner that resizes is not covered, and the frame follows the text area
+        const corner = $('text').getBoundingClientRect(), wide = $('code').offsetWidth
+        $('text').style.width = `${corner.width + 50}px`
+        result.resize = [document.elementFromPoint(corner.right - 3, corner.bottom - 3)?.id, above.resize, $('code').offsetWidth - wide, Math.round($('code').clientHeight - corner.height)]
+        $('text').style.width = ''
         type(boxes)
         const graphviz = await (await draw('svg')).text()
         act({ type: 'command', name: 'elk' })
@@ -180,6 +231,6 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
     })
     const { failure, error, ...others } = await result
     assert.equal(failure, undefined)
-    assert.deepEqual(others, { type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true })
+    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: ['text', 'horizontal', 50, 0], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true })
     assert.match(error, /line 2: .*Syntax Error/)
 })

@@ -20,14 +20,29 @@ label { display: inline-flex; gap: 5px; align-items: center; }
 #privacy { color: #555; }
 header a { margin-left: auto; color: #0060ad; }
 main { flex: 1; min-height: 0; display: flex; }
-#text { width: 34%; min-width: 180px; max-width: 80%; padding: 10px; resize: horizontal; border: 0; border-right: 1px solid #ccc; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre; tab-size: 2; }
+#code { position: relative; flex: none; overflow: hidden; border-right: 1px solid #ccc; }
+/* The colours are drawn under the text area, whose own text is transparent: both need the same letters at the same place */
+#text, #colors { margin: 0; padding: 10px; border: 0; font: 13px/1.5 ui-monospace, Consolas, monospace; font-variant-ligatures: none; letter-spacing: 0; white-space: pre; tab-size: 2; }
+#text { display: block; position: relative; width: 34vw; min-width: 180px; max-width: 80vw; height: 100%; overflow: auto; resize: horizontal; color: transparent; caret-color: #222; background: none; }
+#text::selection { color: transparent; background: rgba(0, 120, 212, .3); }
+#colors { position: absolute; top: 0; left: 0; pointer-events: none; }
+.comment { color: #4d7a3a; }
+.directive { color: #8a1c8a; }
+.string { color: #a31515; }
+.stereotype { color: #7a5200; }
+.color { color: #a8480a; }
+.arrow { color: #0b6e6e; }
+.macro { color: #6b4fa0; }
+.keyword { color: #0000d0; }
+@media (forced-colors: active) { #colors { display: none; } #text { color: CanvasText; } }
 #visual { flex: 1; min-width: 0; border: 0; }
 #message { position: fixed; z-index: 1; left: 50%; bottom: 40px; transform: translateX(-50%); max-width: 80%; padding: 8px 14px; border-radius: 4px; color: #fff; background: #333; }
 #message.error { background: #a31515; }
 #message:empty { display: none; }
 @media (max-width: 700px) {
     main { flex-direction: column; }
-    #text { width: 100%; max-width: none; height: 30%; resize: none; border-right: 0; border-bottom: 1px solid #ccc; }
+    #code { height: 30%; border-right: 0; border-bottom: 1px solid #ccc; }
+    #text { width: 100% !important; max-width: none; resize: none; } /* also after a resize by hand */
 }
 </style>
 </head>
@@ -46,7 +61,10 @@ main { flex: 1; min-height: 0; display: flex; }
 <a href="https://github.com/malys/plantuml-helpers">VS Code extension</a>
 </header>
 <main>
-<textarea id="text" aria-label="PlantUML text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+<div id="code">
+<pre id="colors" aria-hidden="true"></pre>
+<textarea id="text" aria-label="PlantUML text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+</div>
 <iframe id="visual" title="Visual editor" sandbox="allow-scripts allow-forms"></iframe>
 </main>
 <div id="message" role="status"></div>
