@@ -168,15 +168,15 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
     })
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'web-'))
-    const browser = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' })
+    const browser = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore', detached: true })
     t.after(async () => {
         const closed = new Promise(resolve => browser.once('exit', resolve))
-        browser.kill()
+        process.kill(-browser.pid, 'SIGKILL') // with its child processes, which write in the profile
         await closed
         server.closeAllConnections?.()
         server.close()
-        // The processes of Chrome still write a moment after it ends
-        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+        // A folder left in the temporary files says nothing about the page
+        try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch (e) { t.diagnostic(e.message) }
     })
     const { failure, error, ...others } = await result
     assert.equal(failure, undefined)
