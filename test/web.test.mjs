@@ -220,10 +220,10 @@ async function scenario() {
         seen.push($('text').selectionStart === $('text').value.lastIndexOf('@startuml'), await texts())
         result.several = seen
         // A theme is for the diagram that is shown, and is in the exports
-        change('theme', 'hacker')
+        change('theme', 'blueprint')
         const picture = await createImageBitmap(await draw('png')), pixel = new OffscreenCanvas(1, 1).getContext('2d')
         pixel.drawImage(picture, 0, 0)
-        result.theme = [$('theme').options.length > 30, /component One\n@enduml\n\n@startuml\n!theme hacker\n/.test($('text').value), pixel.getImageData(0, 0, 1, 1).data[0] < 60]
+        result.theme = [$('theme').options.length > 30, /component One\n@enduml\n\n@startuml\n!theme blueprint\n/.test($('text').value), pixel.getImageData(0, 0, 1, 1).data[0] < 60]
         change('list', '0')
         result.theme.push($('theme').value)
         change('list', '1')
@@ -271,6 +271,6 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
     assert.equal(failure, undefined)
     assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: ['text', 'horizontal', 50, 0], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true,
         several: [true, false, ['1. first', '2. Second'], '1', ['Two'], true, false, '1', ['One'], true, ['Two']],
-        theme: [true, true, true, '', 'hacker', false], look: ['rgb(30, 30, 30)', 'rgb(30, 30, 30)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'] })
+        theme: [true, true, true, '', 'blueprint', false], look: ['rgb(30, 30, 30)', 'rgb(30, 30, 30)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'] })
     assert.match(error, /line 2: .*Syntax Error/)
 })
