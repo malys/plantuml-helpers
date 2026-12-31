@@ -120,7 +120,7 @@ async function scenario() {
         result.marks = ['A', 'B', 'P', 'P.C'].every(name => elk.includes(`data-qualified-name="${name}"`)) && /data-source-line/.test(elk)
         // Only ELK draws right angles: each curve is a straight line, horizontal or vertical
         const straight = (svg) => [...svg.matchAll(/class="link"[\s\S]*?<path[^>]* d="M([^"]*)"/g)].every(([, d]) => {
-            const p = d.replace(/C/, ' ').trim().split(/\s+/).map(q => q.split(',').map(Number))
+            const p = d.replace(/C/g, ' ').trim().split(/\s+/).map(q => q.split(',').map(Number))
             return p.slice(1).every((q, i) => Math.abs(q[0] - p[i][0]) < .1 || Math.abs(q[1] - p[i][1]) < .1)
         })
         result.straight = [straight(graphviz), straight(elk)]
