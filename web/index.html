@@ -20,12 +20,12 @@ label { display: inline-flex; gap: 5px; align-items: center; }
 #privacy { color: #555; }
 header a { margin-left: auto; color: #0060ad; }
 main { flex: 1; min-height: 0; display: flex; }
-#code { position: relative; width: 34%; min-width: 180px; max-width: 80%; overflow: hidden; resize: horizontal; border-right: 1px solid #ccc; }
+#code { position: relative; flex: none; overflow: hidden; border-right: 1px solid #ccc; }
 /* The colours are drawn under the text area, whose own text is transparent: both need the same letters at the same place */
-#text, #colors { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 10px; border: 0; font: 13px/1.5 ui-monospace, Consolas, monospace; font-variant-ligatures: none; letter-spacing: 0; white-space: pre; tab-size: 2; }
-#text { overflow: auto; resize: none; color: transparent; caret-color: #222; background: none; }
+#text, #colors { margin: 0; padding: 10px; border: 0; font: 13px/1.5 ui-monospace, Consolas, monospace; font-variant-ligatures: none; letter-spacing: 0; white-space: pre; tab-size: 2; }
+#text { display: block; position: relative; width: 34vw; min-width: 180px; max-width: 80vw; height: 100%; overflow: auto; resize: horizontal; color: transparent; caret-color: #222; background: none; }
 #text::selection { color: transparent; background: rgba(0, 120, 212, .3); }
-#colors { overflow: visible; pointer-events: none; }
+#colors { position: absolute; top: 0; left: 0; pointer-events: none; }
 .comment { color: #4d7a3a; }
 .directive { color: #8a1c8a; }
 .string { color: #a31515; }
@@ -41,7 +41,8 @@ main { flex: 1; min-height: 0; display: flex; }
 #message:empty { display: none; }
 @media (max-width: 700px) {
     main { flex-direction: column; }
-    #code { width: 100%; max-width: none; height: 30%; resize: none; border-right: 0; border-bottom: 1px solid #ccc; }
+    #code { height: 30%; border-right: 0; border-bottom: 1px solid #ccc; }
+    #text { width: 100% !important; max-width: none; resize: none; } /* also after a resize by hand */
 }
 </style>
 </head>

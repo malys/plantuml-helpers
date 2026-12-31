@@ -82,6 +82,8 @@ actor "The User" as u <<admin>>
 class node_1
 u --> node_1 : it's a note
 A -[#red]left-> B
+A->B
+A->>B
 C <|-- D
 E ||--o{ F
 Person(p, "P")
@@ -96,10 +98,10 @@ state x
     assert.deepEqual(all('directive'), ['@startuml', '!include', '@enduml'])
     assert.deepEqual(all('string'), ['<C4/C4_Container>', '"The User"', '"P"'])
     assert.deepEqual(all('keyword'), ['skinparam', 'actor', 'as', 'class', 'note', 'state'])
-    assert.deepEqual(all('arrow'), ['-->', '-[#red]left->', '<|--', '||--o{'])
+    assert.deepEqual(all('arrow'), ['-->', '-[#red]left->', '->', '->>', '<|--', '||--o{'])
     assert.deepEqual([all('color'), all('stereotype'), all('macro')], [['#EEE'], ['<<admin>>'], ['Person']])
     const started = performance.now()
-    for (const nasty of ['-', '<', '"', '#', '|', "/'", 'a', '.-']) assert.equal(pieces(nasty.repeat(20000)).map(p => p[1]).join('').length, nasty.length * 20000)
+    for (const nasty of ['-', '<', '"', '#', '|', "/'", 'a', '.-', '<<', '<$', '-[', '!include <', ' <']) assert.equal(pieces(nasty.repeat(50000)).map(p => p[1]).join('').length, nasty.length * 50000)
     assert.ok(performance.now() - started < 5000, 'colouring is slow')
 })
 
@@ -168,6 +170,11 @@ async function scenario() {
         const { width, height } = range.getBoundingClientRect(), padding = 20
         const gaps = [$('text').scrollHeight - padding - height, $('text').scrollWidth - padding - width]
         result.size = Math.abs(gaps[0]) < 9 && Math.abs(gaps[1]) < 14 || gaps
+        // The corner that resizes is not covered, and the frame follows the text area
+        const corner = $('text').getBoundingClientRect(), wide = $('code').offsetWidth
+        $('text').style.width = `${corner.width + 50}px`
+        result.resize = [document.elementFromPoint(corner.right - 3, corner.bottom - 3)?.id, above.resize, $('code').offsetWidth - wide, Math.round($('code').clientHeight - corner.height)]
+        $('text').style.width = ''
         type(boxes)
         const graphviz = await (await draw('svg')).text()
         act({ type: 'command', name: 'elk' })
@@ -224,6 +231,6 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
     })
     const { failure, error, ...others } = await result
     assert.equal(failure, undefined)
-    assert.deepEqual(others, { colors: true, aligned: [], size: true, type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true })
+    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: ['text', 'horizontal', 50, 0], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true })
     assert.match(error, /line 2: .*Syntax Error/)
 })
