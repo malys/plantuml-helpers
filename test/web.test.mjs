@@ -162,7 +162,12 @@ async function scenario() {
         type(`@startuml\n${`' ${'long '.repeat(60)}\n`.repeat(200)}@enduml`)
         $('text').scrollTop = 1e6; $('text').scrollLeft = 1e6
         await until('the scroll', () => colors.style.transform === `translate(${-$('text').scrollLeft}px, ${-$('text').scrollTop}px)` && $('text').scrollTop > 1000 && $('text').scrollLeft > 100)
-        result.size = Math.abs($('text').scrollHeight - colors.scrollHeight) < 3
+        // The letters of 202 long lines take the same room in both, less than half a line or two letters apart
+        const range = document.createRange()
+        range.selectNodeContents(colors)
+        const { width, height } = range.getBoundingClientRect(), padding = 20
+        const gaps = [$('text').scrollHeight - padding - height, $('text').scrollWidth - padding - width]
+        result.size = Math.abs(gaps[0]) < 9 && Math.abs(gaps[1]) < 14 || gaps
         type(boxes)
         const graphviz = await (await draw('svg')).text()
         act({ type: 'command', name: 'elk' })
