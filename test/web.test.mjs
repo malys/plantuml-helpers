@@ -160,7 +160,8 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
         await closed
         server.closeAllConnections?.()
         server.close()
-        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
+        // The processes of Chrome still write a moment after it ends
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
     })
     const { failure, error, ...others } = await result
     assert.equal(failure, undefined)
