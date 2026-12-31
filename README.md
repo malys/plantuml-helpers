@@ -23,7 +23,8 @@ The visual editor also runs on <https://malys.github.io/plantuml-helpers/>, with
 * **Server (optional)**: the images are then the ones of your PlantUML, as in VS Code. The server must answer in HTTPS and allow other sites (`Access-Control-Allow-Origin`). For ELK it needs the full `plantuml.jar`: the public servers plantuml.com and kroki.io do not have it.
 * The ELK layout of the page can place shapes a little differently from the one of `plantuml.jar`.
 * `!include` works for the PlantUML libraries, not for your local files. Outline, Keycloak and AI generation are only in the extension.
-* In a file with several diagrams, the visual editor shows the first one.
+* A file can hold several diagrams: choose one in the list, or place the cursor in its text. **Add diagram** adds one at the end.
+* **Theme** gives the diagram one of the themes of PlantUML (`!theme`), in place of the Clean style. **Editor** makes the page light or dark.
 
 ## Diagrams as code in CI
 

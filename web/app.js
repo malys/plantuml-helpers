@@ -21,6 +21,7 @@ const paint = () => $('colors').replaceChildren(...need('./highlight.js').pieces
 area.addEventListener('scroll', () => { $('colors').style.transform = `translate(${-area.scrollLeft}px, ${-area.scrollTop}px)` })
 function changed() {
     paint()
+    follow()
     store('text', area.value)
     for (const listener of listeners) listener({ document: textDocument })
 }
@@ -54,6 +55,54 @@ area.addEventListener('keydown', e => {
     if (step) { e.preventDefault(); travel(step) }
 })
 
+// ---- The diagram that is shown, among the ones of the text: the one the cursor is in, or was in
+let rank = 0, visual, titles
+function follow() {
+    const all = core.blocks(area.value), at = area.selectionStart, inside = all.findLastIndex(b => at >= b.start && at <= b.end)
+    history[now].at = at // undo comes back here
+    rank = inside >= 0 ? inside : Math.max(0, Math.min(rank, all.length - 1))
+    const names = all.map(({ text }, i) => `${i + 1}. ${(text.match(/^[ \t]*@start\w+[ \t]+(\S.*)/)?.[1] ?? text.match(/^[ \t]*title[ \t]+(\S.*)/m)?.[1] ?? 'Diagram').slice(0, 40)}`)
+    if (titles !== names.join('\n')) {
+        titles = names.join('\n')
+        $('list').replaceChildren(...names.map((name, i) => new Option(name, i)))
+    }
+    $('list').value = rank
+    $('list').hidden = all.length < 2
+    const theme = all.length ? core.themeOf(all[rank].text) : ''
+    if (![...$('theme').options].some(o => o.value === theme)) $('theme').append(new Option(theme, theme))
+    $('theme').value = theme
+    $('theme').disabled = !all.length
+    visual?.show(rank)
+}
+function goTo(next) {
+    const { start } = core.blocks(area.value)[next]
+    area.setSelectionRange(start, start)
+    editor.revealRange({ start: textDocument.positionAt(start) })
+    follow()
+}
+for (const event of ['selectionchange', 'keyup', 'click']) area.addEventListener(event, follow)
+$('list').onchange = () => goTo(Number($('list').value))
+$('more').onclick = () => {
+    const end = area.value.length
+    replace(end, end, `${/[^\n]$/.test(area.value) ? '\n' : ''}\n${EMPTY}`)
+    goTo(core.blocks(area.value).length - 1)
+}
+$('theme').onchange = () => rewrite(text => core.setTheme(text, $('theme').value))
+
+// ---- Light or dark. The page of the visual editor takes its colours from VS Code: here they are given to it
+const DARK = Object.entries({
+    foreground: '#ccc', descriptionForeground: '#a6a6a6', errorForeground: '#ff9c94', 'editor-background': '#1e1e1e', 'editorWidget-background': '#2a2a2b', 'editorWidget-foreground': '#ccc',
+    'widget-border': '#4d4d4d', 'input-background': '#3a3a3b', 'input-foreground': '#ddd', 'input-border': '#6b6b6b', 'inputValidation-errorBackground': '#5a1d1d', focusBorder: '#3794ff',
+}).map(([name, color]) => `--vscode-${name}: ${color};`).join('') + 'color-scheme: dark'
+const system = matchMedia('(prefers-color-scheme: dark)')
+const isDark = () => ($('look').value || (system.matches ? 'dark' : 'light')) === 'dark'
+function dress() {
+    document.documentElement.classList.toggle('dark', isDark())
+    frame.contentWindow.postMessage({ look: isDark() ? DARK : '' }, '*')
+}
+$('look').onchange = () => { store('look', $('look').value); dress() }
+system.addEventListener('change', dress)
+
 // ---- The part of the API of VS Code that visual.js uses
 class Position { constructor(line, character) { Object.assign(this, { line, character }) } }
 class Range { constructor(start, end) { Object.assign(this, { start, end }) } }
@@ -83,7 +132,11 @@ const panel = {
         // The page runs in a sandbox: an image cannot reach this site
         set html(html) {
             const nonce = html.match(/nonce-(\w+)/)[1]
-            const setup = `<script nonce="${nonce}">window.acquireVsCodeApi = () => ({ postMessage: (m) => parent.postMessage(m, '*') })</script>`
+            const setup = `<script nonce="${nonce}">
+window.acquireVsCodeApi = () => ({ postMessage: (m) => parent.postMessage(m, '*') })
+document.documentElement.style.cssText = ${JSON.stringify(isDark() ? DARK : '')}
+window.addEventListener('message', (e) => { if (e.data.look !== undefined) { e.stopImmediatePropagation(); document.documentElement.style.cssText = e.data.look } })
+</script>`
             frame.srcdoc = html.replace('<body>', () => `<body>${setup}`)
         },
         postMessage: (message) => frame.contentWindow.postMessage(message, '*'),
@@ -153,7 +206,7 @@ const core = need('./core.js')
 loaded['./cli.js'].run = need('./render.js').runWith({ serverOf: () => $('server').value.trim(), draw })
 
 const diagram = () => {
-    const found = core.blockAt(area.value, area.selectionStart) ?? core.blocks(area.value)[0]
+    const found = core.blocks(area.value)[rank]
     if (!found) tell('There is no @startuml ... @enduml diagram.', true)
     return found
 }
@@ -173,8 +226,8 @@ const commands = {
 }
 
 // ---- Files
-function download(blob, extension) {
-    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${textDocument.fileName.replace(/\.\w+$/, '')}.${extension}` })
+function download(blob, extension, part = '') {
+    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${textDocument.fileName.replace(/\.\w+$/, '')}${part}.${extension}` })
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
@@ -182,10 +235,11 @@ async function save(format) {
     if (format === 'puml') return download(new Blob([area.value], { type: 'text/plain' }), 'puml')
     const block = diagram()
     if (!block) return
+    const part = core.blocks(area.value).length > 1 ? `-${rank + 1}` : ''
     const { image, error } = await loaded['./cli.js'].run('', block.text)
     if (error) return tell(`Diagram not exported: ${error}`, true)
     const svg = new Blob([image], { type: 'image/svg+xml' })
-    if (format === 'svg') return download(svg, 'svg')
+    if (format === 'svg') return download(svg, 'svg', part)
     const picture = new Image(), url = URL.createObjectURL(svg)
     try {
         picture.src = url
@@ -199,7 +253,7 @@ async function save(format) {
         context.drawImage(picture, 0, 0, canvas.width, canvas.height)
         const png = await new Promise(resolve => canvas.toBlob(resolve))
         if (!png) throw new Error('the image is too large, export it as SVG')
-        download(png, 'png')
+        download(png, 'png', part)
     } catch (e) {
         tell(`Diagram not exported: ${e.message}`, true)
     } finally {
@@ -212,6 +266,7 @@ function open(text, name) {
     $('name').value = name
     store('name', name)
     record()
+    follow()
 }
 $('new').onclick = () => { open(EMPTY, 'diagram.puml'); tell('New diagram. Undo brings the previous one back.') }
 $('open').onclick = () => $('file').click()
@@ -232,6 +287,9 @@ $('server').onchange = () => {
 const showPrivacy = () => { $('privacy').textContent = $('server').value ? 'Diagrams are sent to this server.' : 'Diagrams stay in this browser.' }
 
 async function start() {
+    $('look').value = stored('look') || ''
+    dress()
+    $('theme').append(...MODULES.themes.map(name => new Option(name, name)))
     area.value = stored('text') || EMPTY
     paint()
     history = [{ text: area.value, at: 0 }]
@@ -242,7 +300,7 @@ async function start() {
     const response = await fetch('catalog.json')
     if (!response.ok) throw new Error(`the catalog answered ${response.status}`)
     const catalog = new core.Catalog(await response.json())
-    // ponytail: the visual editor stays on the first diagram of a file with several ones
-    need('./visual.js')({ catalog, libraries: () => core.DEFAULT_LIBRARIES, plantumlEnv: () => ({}) })
+    visual = need('./visual.js')({ catalog, libraries: () => core.DEFAULT_LIBRARIES, plantumlEnv: () => ({}) })
+    follow()
 }
 start().catch(e => tell(`The visual editor did not start: ${e.message}`, true))
