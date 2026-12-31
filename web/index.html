@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlantUML Helpers - visual editor</title>
+<meta name="description" content="Edit PlantUML diagrams visually in the browser: C4, cloud architecture and UML, with the ELK layout.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M2 2h5v4H2zM9 10h5v4H9zM4 6v6h5' fill='none' stroke='%230078d4' stroke-width='1.5'/></svg>">
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; font: 13px system-ui, sans-serif; color: #222; background: #fff; }
+header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; background: #f3f3f3; border-bottom: 1px solid #ccc; }
+h1 { margin: 0 8px 0 0; font-size: 14px; }
+button, input { min-height: 28px; padding: 3px 9px; font: inherit; color: inherit; border: 1px solid #999; border-radius: 4px; background: #fff; }
+button { cursor: pointer; }
+button:hover { background: #e8e8e8; }
+:focus-visible { outline: 2px solid #0078d4; outline-offset: -1px; }
+label { display: inline-flex; gap: 5px; align-items: center; }
+#server { width: 230px; }
+#privacy { color: #555; }
+header a { margin-left: auto; color: #0060ad; }
+main { flex: 1; min-height: 0; display: flex; }
+#text { width: 34%; min-width: 180px; max-width: 80%; padding: 10px; resize: horizontal; border: 0; border-right: 1px solid #ccc; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre; tab-size: 2; }
+#visual { flex: 1; min-width: 0; border: 0; }
+#message { position: fixed; z-index: 1; left: 50%; bottom: 40px; transform: translateX(-50%); max-width: 80%; padding: 8px 14px; border-radius: 4px; color: #fff; background: #333; }
+#message.error { background: #a31515; }
+#message:empty { display: none; }
+@media (max-width: 700px) {
+    main { flex-direction: column; }
+    #text { width: 100%; max-width: none; height: 30%; resize: none; border-right: 0; border-bottom: 1px solid #ccc; }
+}
+</style>
+</head>
+<body>
+<header>
+<h1>PlantUML Helpers</h1>
+<button id="new">New</button>
+<button id="open">Open</button>
+<input id="file" type="file" accept=".puml,.plantuml,.pu,.iuml,.wsd,.txt" hidden>
+<input id="name" aria-label="File name" size="18">
+<button id="puml">Save .puml</button>
+<button id="svg">SVG</button>
+<button id="png">PNG</button>
+<label>Server (optional) <input id="server" type="url" placeholder="https://plantuml.example.com" aria-describedby="privacy"></label>
+<span id="privacy"></span>
+<a href="https://github.com/malys/plantuml-helpers">VS Code extension</a>
+</header>
+<main>
+<textarea id="text" aria-label="PlantUML text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+<iframe id="visual" title="Visual editor" sandbox="allow-scripts"></iframe>
+</main>
+<div id="message" role="status"></div>
+<script src="modules.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

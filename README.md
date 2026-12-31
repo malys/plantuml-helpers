@@ -16,6 +16,15 @@ Run **PlantUML Helpers: New Diagram**, or type `c4-container`, `cloud-aws` or `s
 
 With Claude Code or Codex, run **Generate or Change Diagram with AI** and describe the diagram: the agent uses the real icons of the PlantUML libraries.
 
+## In the browser
+
+The visual editor also runs on <https://malys.github.io/plantuml-helpers/>, with nothing to install. The page draws the diagrams itself, ELK layout included: they stay in the browser, unless you give the address of your own PlantUML server.
+
+* **Server (optional)**: the images are then the ones of your PlantUML, as in VS Code. The server must answer in HTTPS and allow other sites (`Access-Control-Allow-Origin`). For ELK it needs the full `plantuml.jar`: the public servers plantuml.com and kroki.io do not have it.
+* The ELK layout of the page can place shapes a little differently from the one of `plantuml.jar`.
+* `!include` works for the PlantUML libraries, not for your local files. Outline, Keycloak and AI generation are only in the extension.
+* In a file with several diagrams, the visual editor shows the first one.
+
 ## Diagrams as code in CI
 
 Render the diagrams of your repository on each push, with a pinned PlantUML version:
@@ -45,6 +54,10 @@ npm ci
 npm run build   # downloads the sources, writes release/ and vscode/data/
 npm test
 cd vscode && npx @vscode/vsce package
+
+# Web version: js-plantuml-<version>.zip comes from the PlantUML releases
+node web/build.mjs <unzipped folder>   # writes site/
+npx serve site
 ```
 
 GitHub disables scheduled workflows after 60 days without activity. The build now re-arms itself, but once disabled it must be enabled by hand: `gh workflow enable Build`.

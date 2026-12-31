@@ -1,0 +1,169 @@
+// The web version: what replaces VS Code and the Java PlantUML. The last test runs the built page in Chrome.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import zlib from 'node:zlib'
+import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+
+const require = createRequire(import.meta.url), root = fileURLToPath(new URL('..', import.meta.url))
+// Files of the page use the names of the built site
+const page = (file) => {
+    const module = { exports: {} }
+    new Function('module', 'exports', 'require', fs.readFileSync(path.join(root, 'web', file), 'utf8'))(module, module.exports, (id) => require(path.join(root, 'vscode', id)))
+    return module.exports
+}
+const { typeOf, errorOf, encode, runWith } = page('render.js'), { parseDot, layoutWith } = page('elk.js')
+const label = (color, width, height) => `<<TABLE BGCOLOR="${color}" FIXEDSIZE="TRUE" WIDTH="${width}" HEIGHT="${height}"><TR><TD></TD></TR></TABLE>>`
+// As PlantUML 1.2026.10 writes it: a group with a title and a port, a state, a table with a named row, a use case
+const DOT = `digraph unix {
+nodesep=.486111;
+rankdir=LR;
+sh0001 [shape=ellipse,label="",width=1.5,height=.5,color="#000001"];
+sh0002 [shape=plaintext,label=<<TABLE BGCOLOR="#000002" BORDER="0"><TR><TD FIXEDSIZE="TRUE" WIDTH="40.0" HEIGHT="20"></TD></TR><TR><TD FIXEDSIZE="TRUE" WIDTH="40.0" HEIGHT="10" PORT="row"></TD></TR></TABLE>>];
+subgraph cluster3p0 {label="";subgraph cluster3 {style=solid;color="#00000A";labeljust="c";label=${label('#00000B', 30, 8)};
+{rank=source;sh0004;}
+sh0004 [shape=rect,label="",width=.166667,height=.166667,color="#000004"];
+sh0004->za1;
+za1 [shape=point,width=.01,label=""];
+sh0005 [shape=rect,style=rounded,label="",width=1,height=.5,color="#000005"];
+}}
+sh0001->sh0005[arrowtail=none,arrowhead=none,minlen=1,color="#000006",label=${label('#000007', 37, 15)},headlabel=${label('#000008', 7, 13)}];
+sh0002:row->za1[arrowtail=none,arrowhead=none,minlen=1,color="#000009"];
+sh0004:P->sh0005[arrowtail=none,arrowhead=none,minlen=1,color="#00000C"];
+}`
+
+test('ELK answers the SVG that PlantUML expects from Graphviz', () => {
+    const graph = parseDot(DOT)
+    assert.equal(graph.attrs.rankdir, 'LR')
+    assert.deepEqual(graph.edges.map(e => [e.from.id, e.from.port, e.to.id]), [['sh0001', undefined, 'sh0005'], ['sh0002', 'row', 'za1'], ['sh0004', 'P', 'sh0005']])
+    const svg = layoutWith(require('elkjs/lib/elk-worker.min.js'))(DOT)
+    assert.doesNotMatch(svg, /NaN|undefined/)
+    // Every shape, arrow and label is there, once, by its colour
+    for (const n of ['1', '2', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c']) assert.equal(svg.split(`"#00000${n}"`).length, 2, n)
+    assert.match(svg, /<title>sh0001&#45;&gt;sh0005<\/title>\n<path fill="none" stroke="#000006" d="M[\d.,-]+C/)
+    const numbers = (color, name) => svg.match(new RegExp(`"#0000${color}"[^>]*? ${name}="([^"]*)"`))[1].match(/-?[\d.]+/g).map(Number)
+    const xs = (list) => list.filter((_, i) => i % 2 === 0), ys = (list) => list.filter((_, i) => i % 2)
+    const group = numbers('0a', 'points'), inside = numbers('05', 'd'), start = numbers('06', 'd')
+    assert.ok(Math.min(...xs(group)) < Math.min(...xs(inside)) && Math.max(...xs(group)) > Math.max(...xs(inside)), 'the group is around its content')
+    // The arrow leaves from the ellipse, not from the box around it, and to the right
+    const cx = numbers('01', 'cx')[0], cy = numbers('01', 'cy')[0]
+    assert.ok(Math.abs(((start[0] - cx) / 54) ** 2 + ((start[1] - cy) / 18) ** 2 - 1) < .01)
+    // The arrow of the row leaves at its height
+    assert.ok(Math.abs(numbers('09', 'd')[1] - (Math.min(...ys(numbers('02', 'points'))) + 25)) < .02)
+})
+
+test('the type of the diagram and its errors are read from the image and the text', () => {
+    const shapes = '<g class="entity"></g>', type = (text, svg = shapes) => typeOf(`@startuml\n${text}\n@enduml`, svg)
+    assert.equal(type('A -> B', '<g class="participant participant-head">'), 'SEQUENCE')
+    assert.equal(type('start\n:Pay;\nstop', '<rect/>'), 'ACTIVITY')
+    assert.equal(type('robust "A" as a', '<rect/>'), 'TIMING')
+    assert.equal(type('[*] --> A'), 'STATE')
+    assert.equal(type('interface A\nclass B\nA <|-- B'), 'CLASS')
+    assert.equal(type('entity A {\n id\n}\nA ||--o{ B'), 'CLASS')
+    assert.equal(type('class A\nA -[hidden]right- B'), 'CLASS')
+    assert.equal(type('interface A\ncomponent B'), 'DESCRIPTION')
+    assert.equal(type('[A] --> (B)'), 'DESCRIPTION')
+    assert.equal(type("' class A\n!include <C4/C4_Context>\nPerson(a, \"A\")"), 'DESCRIPTION')
+    assert.equal(errorOf(shapes), undefined)
+    assert.equal(errorOf('<rect fill="#33FF02"/><text x="1">[From textarea (line 2) ]</text><text>foo</text><text> Syntax &lt;Error&gt;</text>'), 'line 2: Syntax <Error>')
+})
+
+test('a server gets the diagram, and says what is wrong', async (t) => {
+    const text = '@startuml\nA -> é\n@enduml', encoded = await encode(text)
+    const to = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_', from = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+    assert.equal(zlib.inflateRawSync(Buffer.from(encoded.replace(/./g, c => from[to.indexOf(c)]), 'base64')).toString(), text)
+    let answer = '<svg>ok</svg>', asked
+    const server = http.createServer((request, response) => { asked = request.url; response.end(answer) })
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    t.after(() => { server.closeAllConnections?.(); server.close() })
+    let address = `http://127.0.0.1:${server.address().port}/`
+    const run = runWith({ serverOf: () => address, draw: async () => { throw new Error('drawn in the page') } })
+    assert.deepEqual(await run('', text), { image: answer })
+    assert.equal(asked, `/svg/${encoded}`)
+    answer = 'java.lang.NoClassDefFoundError: org/eclipse/elk/core'
+    assert.match((await run('', '@startuml\n!pragma layout elk\n@enduml')).error, /has no ELK/)
+    address = ''
+    assert.deepEqual(await run('', text), { error: 'PlantUML failed: drawn in the page' })
+})
+
+const chrome = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && fs.existsSync(p))
+const site = path.join(root, 'site')
+
+/** Runs inside the page: draws with both layouts, edits as the visual editor does, undoes. */
+async function scenario() {
+    const result = {}, blobs = [], $ = (id) => document.getElementById(id)
+    const until = async (what, check) => {
+        for (let i = 0; i < 300; i++) { const found = await check(); if (found) return found; await new Promise(r => setTimeout(r, 100)) }
+        throw new Error(`Nothing after 30 s: ${what}. Message: ${$('message').textContent}`)
+    }
+    try {
+        const ready = new Promise(resolve => window.addEventListener('message', e => e.source === $('visual').contentWindow && e.data.type === 'ready' && resolve(true)))
+        const create = URL.createObjectURL
+        URL.createObjectURL = (blob) => { blobs.push(blob); return create(blob) }
+        HTMLAnchorElement.prototype.click = () => {}
+        const type = (text) => { $('text').value = text; $('text').dispatchEvent(new Event('input')) }
+        const act = (data) => window.dispatchEvent(new MessageEvent('message', { source: $('visual').contentWindow, data }))
+        const draw = async (format) => { blobs.length = 0; $(format).click(); return until(`${format} image`, () => blobs.find(b => b.type === { svg: 'image/svg+xml', png: 'image/png' }[format])) }
+        await until('the visual editor', () => Promise.race([ready, new Promise(r => setTimeout(r, 50))]))
+        const boxes = '@startuml\nleft to right direction\ncomponent A\ncomponent B\npackage P {\n  component C\n}\nA --> B\nA --> C : to\n@enduml\n'
+        type(boxes)
+        const graphviz = await (await draw('svg')).text()
+        act({ type: 'command', name: 'elk' })
+        await until('the ELK line', () => $('text').value.includes('!pragma layout elk'))
+        const elk = await (await draw('svg')).text()
+        result.type = elk.match(/data-diagram-type="(\w+)"/)?.[1]
+        result.marks = ['A', 'B', 'P', 'P.C'].every(name => elk.includes(`data-qualified-name="${name}"`)) && /data-source-line/.test(elk)
+        // Only ELK draws right angles: each curve is a straight line, horizontal or vertical
+        const straight = (svg) => [...svg.matchAll(/class="link"[\s\S]*?<path[^>]* d="M([^"]*)"/g)].every(([, d]) => {
+            const p = d.replace(/C/, ' ').trim().split(/\s+/).map(q => q.split(',').map(Number))
+            return p.slice(1).every((q, i) => Math.abs(q[0] - p[i][0]) < .1 || Math.abs(q[1] - p[i][1]) < .1)
+        })
+        result.straight = [straight(graphviz), straight(elk)]
+        act({ type: 'add', kind: 'database', values: { label: 'Data' }, parent: 'P' })
+        await until('the new shape', () => /package P \{[^}]*database "?Data/.test($('text').value))
+        act({ type: 'undo' })
+        await until('undo', () => !$('text').value.includes('Data'))
+        result.undone = $('text').value === boxes.replace('\n', '\n!pragma layout elk\n')
+        result.png = (await draw('png')).size > 1000
+        type('@startuml\n!pragma layout elk\n!include <C4/C4_Container>\nPerson(u, "User")\nContainer(a, "App", "Go")\nRel(u, a, "Uses")\n@enduml\n')
+        result.c4 = /Uses/.test(await (await draw('svg')).text())
+        type('@startuml\nfoo bar baz\n@enduml\n')
+        $('message').textContent = ''
+        $('svg').click()
+        result.error = await until('the error', () => $('message').textContent)
+    } catch (e) { result.failure = String(e.stack) }
+    await fetch('/result', { method: 'POST', body: JSON.stringify(result) })
+}
+
+test('the built page draws with Graphviz and ELK, edits and exports', { skip: !chrome ? 'no Chrome' : !fs.existsSync(site) && 'run web/build.mjs first', timeout: 120000 }, async (t) => {
+    let finish
+    const result = new Promise(resolve => { finish = resolve })
+    const server = http.createServer(async (request, response) => {
+        if (request.method === 'POST') { let body = ''; for await (const part of request) body += part; response.end(); return finish(JSON.parse(body)) }
+        const name = path.normalize(new URL(request.url, 'http://x').pathname).replace(/\/$/, '/index.html'), file = path.join(site, name)
+        if (!fs.existsSync(file)) { response.statusCode = 404; return response.end() }
+        response.setHeader('content-type', { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' }[path.extname(file)] ?? 'text/plain')
+        const content = fs.readFileSync(file)
+        response.end(name === '/index.html' ? content.toString().replace('<script src="modules.js">', () => `<script>(${scenario})()</script><script src="modules.js">`) : content)
+    })
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'web-'))
+    const browser = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' })
+    t.after(async () => {
+        const closed = new Promise(resolve => browser.once('exit', resolve))
+        browser.kill()
+        await closed
+        server.closeAllConnections?.()
+        server.close()
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
+    })
+    const { failure, error, ...others } = await result
+    assert.equal(failure, undefined)
+    assert.deepEqual(others, { type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true })
+    assert.match(error, /line 2: .*Syntax Error/)
+})

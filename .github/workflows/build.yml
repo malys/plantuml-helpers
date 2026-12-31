@@ -17,6 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+      # PlantUML in JavaScript, for the web version. A new version needs its sha256
+      JS_PLANTUML: 1.2026.10
+      JS_PLANTUML_SHA256: 7514c96b39e15f8e18f0f9597a01aa0ca3ecf385aee274cd5d2b45988c2c134f
     steps:
       # GitHub disables scheduled workflows after 60 days without a commit; enabling resets that clock.
       # First step, so that a broken upstream library does not stop it.
@@ -30,6 +33,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Build the web version
+        run: |
+          gh release download "v$JS_PLANTUML" -R plantuml/plantuml -p "js-plantuml-$JS_PLANTUML.zip"
+          echo "$JS_PLANTUML_SHA256  js-plantuml-$JS_PLANTUML.zip" | sha256sum -c
+          unzip -q "js-plantuml-$JS_PLANTUML.zip" -d js-plantuml
+          node web/build.mjs js-plantuml
       - run: npm test
       - name: Render the templates with the latest stable PlantUML
         run: |
@@ -62,3 +71,23 @@ jobs:
         run: |
           gh release create "v1.2.$GITHUB_RUN_NUMBER" plantuml-helpers.vsix vscode-helpers.zip --target "$GITHUB_SHA" \
             --title "PlantUML Helpers 1.2.$GITHUB_RUN_NUMBER" --notes "$(git log -1 --pretty=%B)" --generate-notes
+      - name: Keep the web version for the deployment
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  # Needs, once: Settings > Pages > Source > GitHub Actions
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
