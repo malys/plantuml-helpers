@@ -96,6 +96,19 @@ const site = path.join(root, 'site')
 
 /** Runs inside the page: draws with both layouts, edits as the visual editor does, undoes. */
 async function scenario() {
+    // The buttons of the visual editor, in its sandbox: added to its page before app.js starts
+    const inside = () => window.addEventListener('message', async (e) => {
+        if (!e.data.test) return
+        e.stopImmediatePropagation()
+        const find = async (selector) => { for (;;) { const found = document.querySelector(selector); if (found) return found; await new Promise(r => setTimeout(r, 50)) } }
+        ;(await find('#add:not(:disabled)')).click()
+        ;(await find('#palette .grid button')).click()
+        ;(await find('#form input')).value = e.data.test
+        ;(await find('#form button[type=submit]')).click()
+    })
+    document.addEventListener('readystatechange', () => {
+        if (document.readyState === 'interactive') MODULES['visual.html'] = MODULES['visual.html'].replace('<script nonce="NONCE">', (tag) => `${tag}(${inside})()\n`)
+    })
     const result = {}, blobs = [], $ = (id) => document.getElementById(id)
     const until = async (what, check) => {
         for (let i = 0; i < 300; i++) { const found = await check(); if (found) return found; await new Promise(r => setTimeout(r, 100)) }
@@ -129,6 +142,8 @@ async function scenario() {
         act({ type: 'undo' })
         await until('undo', () => !$('text').value.includes('Data'))
         result.undone = $('text').value === boxes.replace('\n', '\n!pragma layout elk\n')
+        $('visual').contentWindow.postMessage({ test: 'Clicked' }, '*')
+        await until('the shape of the Add button', () => $('text').value.includes('Clicked'))
         result.png = (await draw('png')).size > 1000
         type('@startuml\n!pragma layout elk\n!include <C4/C4_Container>\nPerson(u, "User")\nContainer(a, "App", "Go")\nRel(u, a, "Uses")\n@enduml\n')
         result.c4 = /Uses/.test(await (await draw('svg')).text())
@@ -153,15 +168,15 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
     })
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'web-'))
-    const browser = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' })
+    const browser = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore', detached: true })
     t.after(async () => {
         const closed = new Promise(resolve => browser.once('exit', resolve))
-        browser.kill()
+        process.kill(-browser.pid, 'SIGKILL') // with its child processes, which write in the profile
         await closed
         server.closeAllConnections?.()
         server.close()
-        // The processes of Chrome still write a moment after it ends
-        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+        // A folder left in the temporary files says nothing about the page
+        try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch (e) { t.diagnostic(e.message) }
     })
     const { failure, error, ...others } = await result
     assert.equal(failure, undefined)
