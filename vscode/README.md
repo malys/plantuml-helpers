@@ -22,9 +22,15 @@ All of them share one modern style. The examples of the PlantUML guide are avail
 
 ### From a Keycloak realm
 
-**New Diagram from Keycloak** draws who can do what: groups, their roles, and the roles these contain. It reads the file you get from the Keycloak console, in *Realm settings > Action > Partial export*, with "Include groups and roles" and "Include clients". No password, and no connection to your server.
+**New Diagram from Keycloak** draws who can do what, in three diagrams of one file:
 
-You choose the clients to show; the clients and roles Keycloak creates by itself are left out. Roles with the same links share one box. Roles given directly to a user are not in that export, so they are not in the diagram. After a change in Keycloak, export again and make a new diagram.
+* the **general view**: users, groups, their roles, and the roles these contain;
+* the **access map**: each group is a coloured box with its subgroups and members inside, and its arrows go to the roles it gives. What is inside a group has its rights;
+* the **access matrix**: a table for each client, with ● for a role given directly and ○ for an inherited one, and the roles that nobody has.
+
+It reads the JSON files that Keycloak exports or imports, one or several at once: a realm, a list of realms, a partial import, and the `-users-` files of a full export. The *Partial export* of the console, with "Include groups and roles" and "Include clients", has no users. Nothing connects to your server, and passwords and secrets never get in a diagram.
+
+You choose the clients to show; the clients and roles Keycloak creates by itself are left out. Users with the same rights are one persona, and roles with the same links share one box. Permissions of the Authorization Services are not drawn. After a change in Keycloak, export again and make a new diagram.
 
 ## Get a clean layout
 
@@ -56,11 +62,16 @@ If someone replaced the image in the meantime, nothing is overwritten: you choos
 
 ## Edit visually
 
-**PlantUML Helpers: Open Visual Editor** (icon at the top right of a `.puml` file) shows the diagram as PlantUML really draws it, and you edit on it:
+**PlantUML Helpers: Open Visual Editor** (icon at the top right of a `.puml` file) shows the diagram as PlantUML really draws it, and you edit on it. It is the same editor as [in the browser](https://malys.github.io/plantuml-helpers/), and it draws by itself, ELK included: no Java, no server.
 
+
+* **Several diagrams** in one file: choose one in the list, or place the cursor in its text. *Add diagram* adds one at the end.
+* **Theme**: gives the diagram one of the themes of PlantUML.
+* **Outline**: *Open from Outline* and *Send to Outline* are in the toolbar.
 * **Start** from a gallery: an empty file shows the templates for C4, clouds, UML, security, AI, projects and data.
 * **Add** (`A`, or double-click the background): search a shape or one of the 20,000 icons, type its name, done. The shapes offered fit the diagram.
 * **Choose a cloud service by its picture**: tabs for AWS, Azure, Google Cloud, Kubernetes and technology logos, with the services people use most first, then every category. In a C4 diagram the icon goes on a C4 element of the right kind (PostgreSQL becomes a `ContainerDb`), and the `!include` lines are added for you.
+* **Online icons**: the *Online* tab searches the 200,000 icons of [Iconify](https://iconify.design). Only the words you type are sent there. The icon is written in the diagram as a sprite: no other file, and no network, is needed afterwards.
 * **Edit** (double-click, or `Enter`): one small form next to the shape with its label, technology, description, members, kind and group. *Icon* changes the picture of an existing element.
 * **Connect**: drag a blue dot of a shape to another one. Drop it on the background to create a new element, already connected. With the keyboard: `C`, choose the other shape, `Enter`.
 * **Move**: drag a shape into a group, or out of it. In a sequence diagram, drag from one lifeline to another to insert a message exactly there; the arrows of the small toolbar move it up or down.
@@ -71,6 +82,8 @@ If someone replaced the image in the meantime, nothing is overwritten: you choos
 * **Every type of diagram**: C4, architecture, cloud, ArchiMate, use case, class, object, entity relationship, state and sequence are edited by shape. Activity, mind map, work breakdown, Gantt, timing, network, mockup, JSON, YAML, Chen, EBNF and regular expressions are edited by step: click one to change it, add the next one, or drag it elsewhere. Other types show their image next to the text.
 * **Quality in one click**: *Clean lines* (ELK), *Modern style*, *Left to right*, *Tidy* (removes manual directions that harm the layout), and *PNG*.
 * **View**: `Ctrl`+wheel to zoom, drag the background to move, `Ctrl+0` to see everything. `Ctrl+Z`, `Ctrl+Y` and `Ctrl+D` undo, redo and duplicate.
+
+Diagrams that include your own files, or a rare library (`awslib20`, `ibm`...), are drawn by the PlantUML of the preview extension. With the setting `plantumlHelpers.engine`, it draws all of them.
 
 Each action makes a small edit in the text, and typing in the text refreshes the image. While the text has an error, the last good image stays, with a link to the line. PlantUML computes the layout, so shapes are not placed by pixel: that keeps the diffs small. Elements created by loops, or included from another file, are edited in the text.
 

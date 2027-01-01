@@ -56,6 +56,8 @@ button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke
 #form h2, #palette h2 { margin: 0 0 8px; font-size: 1em; }
 label { display: block; margin-bottom: 8px; font-size: .92em; }
 input, select, textarea { width: 100%; margin-top: 3px; padding: 5px 7px; font: inherit; border: 1px solid var(--vscode-input-border, #aaa); border-radius: 3px; color: var(--vscode-input-foreground, #222); background: var(--vscode-input-background, #fff); user-select: text; }
+.bar select { width: auto; max-width: 170px; min-height: 26px; margin: 0 2px; padding: 2px 4px; }
+[hidden] { display: none !important; }
 textarea { resize: vertical; min-height: 90px; font-family: var(--vscode-editor-font-family, monospace); }
 .end { display: flex; gap: 6px; justify-content: flex-end; }
 #palette { width: 390px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto; padding: 12px; }
@@ -467,7 +469,7 @@ function openPalette({ parent, from, step = selected?.step, icon, at = $('add').
     const providers = model.providers ?? []
     let current = icon ? tab || model.cloud || providers[0]?.lib : tab || (model.empty ? '' : model.cloud) || '', category = ''
     if (!providers.some(p => p.lib === current)) current = icon ? 'awslib14' : ''
-    search.placeholder = providers.length ? 'Search a shape, a cloud service, a logo...' : 'Search'
+    search.placeholder = providers.length ? 'Search a shape, a cloud service, a logo, an online icon...' : 'Search'
     search.setAttribute('aria-label', search.placeholder)
     $('form').style.display = $('tools').style.display = 'none'
     const where = step !== undefined && itemOf({ step }) ? ` after "${titleOf(itemOf({ step }))}"` : parent ? ` in ${nameOf(parent)}` : ''
@@ -509,18 +511,20 @@ function openPalette({ parent, from, step = selected?.step, icon, at = $('add').
         clearTimeout(searchTimer)
         for (const t of tabs.children) t.setAttribute('aria-pressed', String(t.dataset.lib === current))
         if (!current) body.replaceChildren(...shapes(query.toLowerCase()))
+        if (current === 'iconify' && !query) return body.replaceChildren(el('p', { textContent: 'Type a word in English, such as "key" or "keycloak". It is sent to iconify.design, your diagram is not.' }))
+        if (current === 'iconify') body.replaceChildren(el('p', { textContent: 'Searching...' }))
         if (current && !query) return send('browse', { lib: current, category })
-        if (query && providers.length) searchTimer = setTimeout(() => send('search', { query, lib: current }), 120)
+        if (query && providers.length) searchTimer = setTimeout(() => send('search', { query, lib: current }), current === 'iconify' ? 400 : 120)
         else if (!body.children.length) body.append(el('p', { textContent: 'Nothing found.' }))
     }
-    show = ({ asked, icons, groups, shapes: named, categories }) => {
+    show = ({ asked, icons, groups, shapes: named, categories, note }) => {
         if ((asked.query ?? '') !== search.value.trim() || (asked.lib ?? '') !== current || (asked.category ?? '') !== (asked.query ? '' : category)) return
         const filter = categories.length ? choice([['', 'Most used'], ...categories.map(c => [c.id, c.title]), ['all', 'Everything']], category) : null
         if (filter) { filter.setAttribute('aria-label', 'Category'); filter.onchange = () => { category = filter.value; load() } }
         body.replaceChildren(...(filter ? [filter] : []), ...(current ? [] : shapes(asked.query.toLowerCase())),
             ...section(asked.query ? 'Icons' : 'Services', icons.map(tile(false)), 'tiles'),
             ...(icon ? [] : section('Groups', [...groups.map(tile(true)), ...named.map(name => { const b = button('group', '', name, () => next({ kind: 'rectangle', group: true, name, fields: ['label'], values: { label: name } })); b.append(el('span', { textContent: name })); return b })])))
-        if (!body.querySelector('button')) body.append(el('p', { textContent: 'Nothing found.' }))
+        if (!body.querySelector('button')) body.append(el('p', { textContent: note ?? 'Nothing found.' }))
     }
     if (providers.length) tabs.append(...(icon ? [] : [{ lib: '', title: 'Shapes' }]).concat(providers).map(({ lib, title }) => {
         const b = button('', title, title, () => { current = tab = lib; category = ''; load(); search.focus() })
@@ -755,21 +759,39 @@ window.addEventListener('keydown', e => {
 
 const gap = () => el('span', { className: 'gap' })
 const command = (name) => () => act('command', { name })
+const pick = (id, title, onchange) => { const s = el('select', { id, title, onchange }); s.setAttribute('aria-label', title); return s }
 $('bar').append(
+    pick('list', 'Diagram of the file', () => send('go', { rank: Number($('list').value) })), button('', 'Add diagram', 'Add a diagram to this file', () => send('more'), { id: 'more' }), gap(),
     button('add', 'Add', 'Add an element (A)', () => openPalette(), { id: 'add', className: 'main' }), gap(),
     button('undo', '', 'Undo (Ctrl+Z)', () => act('undo'), { id: 'undo' }), button('redo', '', 'Redo (Ctrl+Y)', () => act('redo'), { id: 'redo' }), gap(),
     button('elk', 'Clean lines', 'Right-angle lines that avoid the shapes (ELK layout)', command('elk'), { id: 'elk' }),
     button('style', 'Modern style', 'Modern colours and rounded shapes', command('style'), { id: 'style' }),
     button('across', 'Left to right', 'Draw from left to right instead of top to bottom', () => act('across'), { id: 'across' }),
-    button('tidy', 'Tidy', 'Remove manual directions and hidden links: the automatic layout is usually better', command('tidy'), { id: 'tidy' }), el('span', { className: 'push' }),
+    button('tidy', 'Tidy', 'Remove manual directions and hidden links: the automatic layout is usually better', command('tidy'), { id: 'tidy' }),
+    pick('theme', 'Theme of the diagram', () => act('theme', { name: $('theme').value })), el('span', { className: 'push' }),
     button('out', '', 'Zoom out (Ctrl+-)', () => setZoom(zoom / 1.2), { id: 'out' }), button('', '100%', 'Actual size', () => setZoom(1), { id: 'level' }), button('in', '', 'Zoom in (Ctrl++)', () => setZoom(zoom * 1.2), { id: 'in' }),
     button('fit', 'Fit', 'Show the whole diagram (Ctrl+0)', fit, { id: 'fit' }), gap(),
     button('png', 'PNG', 'Export as PNG', command('png'), { id: 'png' }),
+    button('', 'Open from Outline', 'Open a diagram of an Outline document', command('open'), { id: 'from', hidden: true }),
+    button('', 'Send to Outline', 'Put this diagram in an Outline document, or update it there', command('send'), { id: 'send', hidden: true }),
 )
+/** The diagrams of the file, and the theme of the one that is shown. */
+function showFile({ titles, rank, theme, themes, outline }) {
+    $('list').replaceChildren(...titles.map((title, i) => new Option(title, i)))
+    $('list').value = rank
+    $('list').hidden = titles.length < 2
+    $('theme').replaceChildren(new Option('Default theme', ''), ...[...new Set([...themes, theme])].filter(Boolean).map(name => new Option(name, name)))
+    $('theme').value = theme
+    $('theme').hidden = !themes.length
+    $('theme').disabled = !titles.length
+    $('from').hidden = $('send').hidden = !outline
+}
 $('first').onclick = () => openPalette()
 $('back').onclick = () => act('undo')
 
 window.addEventListener('message', ({ data }) => {
+    if (data.draw) return // for the engine, see page.js
+    if (data.file) return showFile(data.file)
     if (data.asked) return isOpen('palette') && show?.(data)
     if (data.pictures) {
         for (const b of document.querySelectorAll('[data-icon]')) if (data.pictures[b.dataset.icon]) b.querySelector('svg, img').replaceWith(el('img', { src: data.pictures[b.dataset.icon], alt: '' }))

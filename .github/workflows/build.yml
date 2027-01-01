@@ -54,7 +54,7 @@ jobs:
               *) sed '1a !pragma layout elk' "templates/$name.puml" > "templates/$name-elk.puml" ;;
             esac
           done
-          node vscode/cli.js check templates/*.puml
+          node vscode/cli.js check templates/*.puml test/fixtures/*.puml
       - name: Package the extension
         working-directory: vscode
         run: npx --yes @vscode/vsce@3 package --no-dependencies "1.2.$GITHUB_RUN_NUMBER" --no-git-tag-version --no-update-package-json -o ../plantuml-helpers.vsix

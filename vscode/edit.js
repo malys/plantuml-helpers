@@ -216,10 +216,10 @@ function addElement(blockText, catalog, { macro, icon, kind, shape, group, alias
         const image = icon ? `<$${icon.sprite}>\\n` : ''
         statement = `${shape ?? 'rectangle'} "${image}${quote(label).slice(1, -1)}" as ${alias}${group ? ' {\n}' : ''}`
     }
-    const keys = [...(sprite ? [macro.key] : []), ...(icon ? [icon.key] : macro ? [macro.key] : [])]
+    const keys = [...(sprite ? [macro.key] : []), ...(icon ? (icon.definition ? [] : [icon.key]) : macro ? [macro.key] : [])]
         .flatMap(k => catalog.missing(k, diagram.included, libraries))
     insert(diagram, insertionLine(diagram, parent), statement, parent)
-    return withIncludes(diagram.lines.join('\n'), keys)
+    return withSprite(withIncludes(diagram.lines.join('\n'), keys), icon)
 }
 
 function insert({ lines, elements }, at, statement, parent) {
@@ -230,6 +230,16 @@ function insert({ lines, elements }, at, statement, parent) {
 function withIncludes(text, keys) {
     const at = core.includeOffset(text)
     return text.slice(0, at) + [...new Set(keys)].map(k => `!include <${k}>\n`).join('') + text.slice(at)
+}
+
+/** An icon that is not in the libraries of PlantUML is written in the diagram, which then needs no other file. */
+function withSprite(text, icon, replaced) {
+    if (icon?.definition && !text.includes(`\n${icon.definition.split('<')[0]}`)) {
+        const at = core.includeOffset(text)
+        text = `${text.slice(0, at)}${icon.definition}\n${text.slice(at)}`
+    }
+    // The icon that was there before goes with its definition, unless another element has it
+    return replaced && text.match(new RegExp(`\\b${replaced}\\b`, 'g'))?.length === 1 ? text.replace(new RegExp(`^sprite ${replaced} <svg .*\\n`, 'm'), '') : text
 }
 
 /** `after`: the line it follows, in a sequence diagram. Next to another relation, or it is ignored. */
@@ -371,7 +381,7 @@ const REGEX_ICON = /^<\$[^>]+>(?:\\n)?/
 /** Gives an element an icon: as a sprite of a C4 element, as another cloud service, or in the label of a shape. */
 function setIcon(blockText, catalog, item, icon, libraries) {
     const { lines, included } = parse(blockText, catalog), line = lines[item.line]
-    const params = item.macro ? fullParams(item.macro) : []
+    const params = item.macro ? fullParams(item.macro) : [], [, a, b] = line.match(/<\$(\w+)>|\$sprite\s*=\s*"(\w+)"/) ?? []
     if (icon.sprite && params.some(p => shortName(p) === 'sprite')) {
         const call = parseCall(line), { index } = argument(call, params, 'sprite'), sprite = quote(icon.sprite)
         if (index >= 0) call.args[index] = /^\$/.test(call.args[index]) ? `$sprite=${sprite}` : sprite
@@ -383,7 +393,7 @@ function setIcon(blockText, catalog, item, icon, libraries) {
         const label = `<$${icon.sprite}>\\n${(item.fields.label ?? item.alias).replace(REGEX_ICON, '')}`
         lines[item.line] = item.macro ? `${indentOf(line)}rectangle ${quote(label)} as ${item.alias}` : plainLine(line, { label })
     }
-    return withIncludes(lines.join('\n'), catalog.missing(icon.key, included, libraries))
+    return withSprite(withIncludes(lines.join('\n'), icon.definition ? [] : catalog.missing(icon.key, included, libraries)), icon, a ?? b)
 }
 
 /** Swaps a relation with the previous (-1) or the next (1) one: their order is the time in a sequence diagram. */

@@ -154,6 +154,19 @@
           "scope": "resource",
           "description": "Report missing includes, unknown or duplicate aliases, and C4 diagrams without title, legend or technology."
         },
+        "plantumlHelpers.engine": {
+          "type": "string",
+          "enum": [
+            "builtin",
+            "configured"
+          ],
+          "enumDescriptions": [
+            "The PlantUML that comes with the extension: no Java, no server. Diagrams that include files, or rare libraries, still use the PlantUML of the preview.",
+            "Always the PlantUML of the preview extension (\"plantuml.server\", \"plantuml.jar\")."
+          ],
+          "default": "builtin",
+          "description": "PlantUML that draws in the visual editor, and the images it exports or sends to Outline."
+        },
         "plantumlHelpers.agent": {
           "type": "string",
           "enum": [

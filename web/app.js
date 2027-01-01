@@ -55,39 +55,13 @@ area.addEventListener('keydown', e => {
     if (step) { e.preventDefault(); travel(step) }
 })
 
-// ---- The diagram that is shown, among the ones of the text: the one the cursor is in, or was in
-let rank = 0, visual, titles
+// ---- The cursor: the visual editor shows the diagram it is in
+const moves = new Set()
 function follow() {
-    const all = core.blocks(area.value), at = area.selectionStart, inside = all.findLastIndex(b => at >= b.start && at <= b.end)
-    history[now].at = at // undo comes back here
-    rank = inside >= 0 ? inside : Math.max(0, Math.min(rank, all.length - 1))
-    const names = all.map(({ text }, i) => `${i + 1}. ${(text.match(/^[ \t]*@start\w+[ \t]+(\S.*)/)?.[1] ?? text.match(/^[ \t]*title[ \t]+(\S.*)/m)?.[1] ?? 'Diagram').slice(0, 40)}`)
-    if (titles !== names.join('\n')) {
-        titles = names.join('\n')
-        $('list').replaceChildren(...names.map((name, i) => new Option(name, i)))
-    }
-    $('list').value = rank
-    $('list').hidden = all.length < 2
-    const theme = all.length ? core.themeOf(all[rank].text) : ''
-    if (![...$('theme').options].some(o => o.value === theme)) $('theme').append(new Option(theme, theme))
-    $('theme').value = theme
-    $('theme').disabled = !all.length
-    visual?.show(rank)
-}
-function goTo(next) {
-    const { start } = core.blocks(area.value)[next]
-    area.setSelectionRange(start, start)
-    editor.revealRange({ start: textDocument.positionAt(start) })
-    follow()
+    history[now].at = area.selectionStart // undo comes back here
+    for (const listener of moves) listener({ textEditor: editor })
 }
 for (const event of ['selectionchange', 'keyup', 'click']) area.addEventListener(event, follow)
-$('list').onchange = () => goTo(Number($('list').value))
-$('more').onclick = () => {
-    const end = area.value.length
-    replace(end, end, `${/[^\n]$/.test(area.value) ? '\n' : ''}\n${EMPTY}`)
-    goTo(core.blocks(area.value).length - 1)
-}
-$('theme').onchange = () => rewrite(text => core.setTheme(text, $('theme').value))
 
 // ---- Light or dark. The page of the visual editor takes its colours from VS Code: here they are given to it
 const DARK = Object.entries({
@@ -151,6 +125,7 @@ const vscode = {
     window: {
         activeTextEditor: editor, visibleTextEditors: [editor],
         createWebviewPanel: () => panel,
+        onDidChangeTextEditorSelection: (listener) => { moves.add(listener) },
         showTextDocument: async (_document, { selection } = {}) => { area.focus(); if (selection) editor.selection = selection; return editor },
         showInformationMessage: (message) => tell(message),
         showWarningMessage: (message) => tell(message, true),
@@ -163,32 +138,6 @@ const vscode = {
     },
     commands: { executeCommand: async (name) => commands[name]() },
 }
-
-// ---- PlantUML in the browser
-const load = (src) => new Promise((resolve, reject) => {
-    const script = Object.assign(document.createElement('script'), { src, onload: resolve, onerror: () => reject(new Error(`${src} was not loaded`)) })
-    document.head.append(script)
-})
-/** Runs `task` once. After a failure, such as a lost connection, the next call tries again. */
-const once = (task) => { let done; return () => done ??= task().catch(e => { done = undefined; throw e }) }
-let useElk = false
-const elkLayout = once(async () => {
-    await load('elk-worker.js')
-    return need('./elk.js').layoutWith(need('elk-worker'))
-})
-const engine = once(async () => {
-    window.PLANTUML_STDLIB_BASE = new URL('engine/', location.href).href
-    await load('engine/viz-global.js')
-    const graphviz = await window.Viz.instance(), { renderToString } = await import('./engine/plantuml.js')
-    let elk
-    window.PLANTUML_VIZ = { instance: async () => ({ renderString: (dot, options) => useElk ? elk(dot) : graphviz.renderString(dot, options) }) }
-    return async (text, withElk) => {
-        if (withElk) elk = await elkLayout()
-        useElk = withElk
-        return new Promise((resolve, reject) => renderToString(text.split('\n'), resolve, message => reject(new Error(message)), { maxSvgSize: 0 }))
-    }
-})
-const draw = async (text, elk) => (await engine())(text, elk)
 
 // ---- The files of the extension, unchanged
 const loaded = {
@@ -203,10 +152,12 @@ function need(id) {
     return loaded[id] = module.exports
 }
 const core = need('./core.js')
+const { draw, toPng } = need('./draw.js')({ base: new URL('engine/', location.href).href, need })
+let visual
 loaded['./cli.js'].run = need('./render.js').runWith({ serverOf: () => $('server').value.trim(), draw })
 
 const diagram = () => {
-    const found = core.blocks(area.value)[rank]
+    const found = core.blocks(area.value)[visual?.rank ?? 0]
     if (!found) tell('There is no @startuml ... @enduml diagram.', true)
     return found
 }
@@ -235,29 +186,14 @@ async function save(format) {
     if (format === 'puml') return download(new Blob([area.value], { type: 'text/plain' }), 'puml')
     const block = diagram()
     if (!block) return
-    const part = core.blocks(area.value).length > 1 ? `-${rank + 1}` : ''
+    const part = core.blocks(area.value).length > 1 ? `-${visual.rank + 1}` : ''
     const { image, error } = await loaded['./cli.js'].run('', block.text)
     if (error) return tell(`Diagram not exported: ${error}`, true)
-    const svg = new Blob([image], { type: 'image/svg+xml' })
-    if (format === 'svg') return download(svg, 'svg', part)
-    const picture = new Image(), url = URL.createObjectURL(svg)
+    if (format === 'svg') return download(new Blob([image], { type: 'image/svg+xml' }), 'svg', part)
     try {
-        picture.src = url
-        await picture.decode()
-        // Twice the size, for sharp text, within what browsers can draw
-        const scale = Math.min(2, 16000 / Math.max(picture.width, picture.height))
-        const canvas = Object.assign(document.createElement('canvas'), { width: picture.width * scale, height: picture.height * scale })
-        const context = canvas.getContext('2d')
-        context.fillStyle = '#fff'
-        context.fillRect(0, 0, canvas.width, canvas.height)
-        context.drawImage(picture, 0, 0, canvas.width, canvas.height)
-        const png = await new Promise(resolve => canvas.toBlob(resolve))
-        if (!png) throw new Error('the image is too large, export it as SVG')
-        download(png, 'png', part)
+        download(new Blob([need('./render.js').withSource(await toPng(image), block.text)], { type: 'image/png' }), 'png', part)
     } catch (e) {
         tell(`Diagram not exported: ${e.message}`, true)
-    } finally {
-        URL.revokeObjectURL(url)
     }
 }
 function open(text, name) {
@@ -268,12 +204,28 @@ function open(text, name) {
     record()
     follow()
 }
+async function openKeycloak(files) {
+    const keycloak = need('./keycloak.js'), realms = keycloak.parseRealms(files), choices = keycloak.choicesOf(realms)
+    let chosen = choices
+    if (choices.length > 1) {
+        const boxes = choices.map(() => Object.assign(document.createElement('input'), { type: 'checkbox', checked: true }))
+        $('choices').replaceChildren(...choices.map(({ label }, i) => { const line = document.createElement('label'); line.append(boxes[i], label); return line }))
+        $('ask').returnValue = ''
+        $('ask').showModal()
+        await new Promise(resolve => $('ask').addEventListener('close', resolve, { once: true }))
+        if (!$('ask').returnValue) return
+        chosen = choices.filter((_, i) => boxes[i].checked)
+    }
+    open(keycloak.drawRealms(realms, chosen, !$('server').value), `${realms[0].realm.replace(/[^\w-]+/g, '-')}.puml`)
+}
 $('new').onclick = () => { open(EMPTY, 'diagram.puml'); tell('New diagram. Undo brings the previous one back.') }
 $('open').onclick = () => $('file').click()
 $('file').onchange = async ({ target }) => {
-    const [file] = target.files
-    if (file) open(await file.text(), file.name)
+    const files = await Promise.all([...target.files].map(async (file) => ({ name: file.name, text: await file.text() })))
     target.value = '' // the same file can be opened again
+    if (!files.length) return
+    if (!/\.json$/i.test(files[0].name)) return open(files[0].text, files[0].name)
+    try { await openKeycloak(files) } catch (e) { tell(`${files.map(f => f.name).join(', ')}: ${e.message}`, true) }
 }
 for (const format of ['puml', 'svg', 'png']) $(format).onclick = () => save(format)
 $('name').onchange = () => store('name', $('name').value)
@@ -289,7 +241,6 @@ const showPrivacy = () => { $('privacy').textContent = $('server').value ? 'Diag
 async function start() {
     $('look').value = stored('look') || ''
     dress()
-    $('theme').append(...MODULES.themes.map(name => new Option(name, name)))
     area.value = stored('text') || EMPTY
     paint()
     history = [{ text: area.value, at: 0 }]
@@ -300,7 +251,7 @@ async function start() {
     const response = await fetch('catalog.json')
     if (!response.ok) throw new Error(`the catalog answered ${response.status}`)
     const catalog = new core.Catalog(await response.json())
-    visual = need('./visual.js')({ catalog, libraries: () => core.DEFAULT_LIBRARIES, plantumlEnv: () => ({}) })
+    visual = need('./visual.js')({ catalog, libraries: () => core.DEFAULT_LIBRARIES, plantumlEnv: () => ({}), themes: MODULES.themes })
     follow()
 }
 start().catch(e => tell(`The visual editor did not start: ${e.message}`, true))
