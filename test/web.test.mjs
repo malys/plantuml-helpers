@@ -196,6 +196,21 @@ async function scenario() {
         key('Enter'); result.resize.push(widths()[0], $('text').scrollTop === place)
         $('split').dispatchEvent(new MouseEvent('dblclick'))
         result.resize.push(widths()[0])
+        // Menus: one at a time, closed by Esc, a choice, a click elsewhere or in the visual editor
+        const [saving, copying] = document.querySelectorAll('.menu'), opened = () => [saving.open, copying.open]
+        const list = () => saving.lastElementChild.getBoundingClientRect()
+        result.menus = [$('puml').checkVisibility()]
+        saving.firstElementChild.click()
+        result.menus.push($('puml').checkVisibility(), list().right <= innerWidth && document.elementFromPoint(list().left + 20, list().bottom - 12)?.closest('button')?.id)
+        copying.firstElementChild.click(); await until('one menu', () => !saving.open); result.menus.push(opened())
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); result.menus.push(opened(), document.activeElement === copying.firstElementChild)
+        for (const leave of [() => $('puml').click(), () => $('text').click(), () => { $('visual').focus(); window.dispatchEvent(new Event('blur')) }]) { saving.open = true; leave(); result.menus.push(saving.open) }
+        // The options stay open while they are changed, and the bar says when diagrams leave the browser
+        const options = document.querySelector('.last'), box = () => options.lastElementChild.getBoundingClientRect(), serve = (address) => { $('server').value = address; $('server').dispatchEvent(new Event('change')) }
+        options.firstElementChild.click(); $('server').click()
+        result.options = [options.open, box().left >= 0 && box().right <= innerWidth, $('privacy').textContent]
+        serve(location.origin); result.options.push($('privacy').textContent === `Diagrams are sent to ${location.host}.`)
+        serve(''); $('text').click(); result.options.push(options.open, $('full').textContent.trim(), $('full').getAttribute('aria-label'))
         // Going to a line shows the code again
         act({ type: 'text', line: 2 })
         await until('the code', () => widths()[0] === 60)
@@ -369,7 +384,7 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
     assert.equal(failure, undefined)
     const values = new URLSearchParams(new URL(shared.link).hash.slice(1))
     assert.equal(await require('../vscode/render.js').decode(values.get('d')), shared.text)
-    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: [34, 60, 60, 0, true, 'hidden', 60, true, 0], full: [true, true, true], keycloak: ['.yml,.yaml,.sql,.ddl,.json', ['1. shop-global', '2. shop-overview', '3. shop-client-orders', '4. shop-roles'], true, false, true], compose: ['docker-compose.puml', true], quick: true, logo: true, fresh: true, beautify: [[true, true], true], copy: ['image/png', true], present: [true, true, true], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true, online: [true, true],
+    assert.deepEqual(others, { options: [true, true, '', true, false, '', 'Full screen'], menus: [false, true, 'png', [false, true], [false, false], true, false, false, false], colors: true, aligned: [], size: true, resize: [34, 60, 60, 0, true, 'hidden', 60, true, 0], full: [true, true, true], keycloak: ['.yml,.yaml,.sql,.ddl,.json', ['1. shop-global', '2. shop-overview', '3. shop-client-orders', '4. shop-roles'], true, false, true], compose: ['docker-compose.puml', true], quick: true, logo: true, fresh: true, beautify: [[true, true], true], copy: ['image/png', true], present: [true, true, true], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true, online: [true, true],
         several: [true, false, ['1. first', '2. Second'], '1', false, ['Two'], true, ['One'], true, ['Two'], false], code: true,
         theme: [true, true, true, '', 'blueprint'], look: ['rgb(30, 30, 30)', 'rgb(30, 30, 30)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'] })
     assert.match(error, /line 2: .*Syntax Error/)
@@ -388,4 +403,96 @@ test('a link opens its diagram, and leaves the one of the reader alone', { skip:
     const { address, result } = await serve(t, visit)
     browse(t, await require('../vscode/render.js').linkTo(address, text, 'x.puml'))
     assert.deepEqual(await result, [text, 'x.puml', 'mine'])
+})
+
+/** Runs in the page, and again in the same page in a frame with the size of a phone. */
+function phone() {
+    if (parent !== window) {
+        const measure = () => addEventListener('message', async ({ data }) => {
+            if (!data.measure || document.getElementById('add').disabled) return // not ready yet
+            const menus = []
+            for (const menu of document.querySelectorAll('.menu')) {
+                menu.open = true
+                await new Promise(resolve => menu.addEventListener('toggle', () => setTimeout(resolve), { once: true }))
+                const { left, right, top, bottom, width } = menu.lastElementChild.getBoundingClientRect()
+                menus.push(width > 150 && left >= 0 && right <= innerWidth && document.elementFromPoint(left + width / 2, (top + bottom) / 2)?.closest('.menu') === menu)
+                menu.open = false
+            }
+            const bars = ['bar', 'quickbar'].map(id => document.getElementById(id).offsetHeight)
+            document.getElementById('add').click()
+            const { left, right, width } = document.getElementById('palette').getBoundingClientRect()
+            top.postMessage({ menus, bars, palette: left >= 0 && right <= innerWidth && width > 350, over: document.documentElement.scrollWidth - innerWidth, stage: document.getElementById('stage').offsetHeight }, '*')
+        })
+        document.addEventListener('readystatechange', () => { if (document.readyState === 'interactive') MODULES['visual.html'] = MODULES['visual.html'].replace('<script nonce="NONCE">', (tag) => `${tag}(${measure})()\n`) })
+        return
+    }
+    addEventListener('load', () => {
+        const frame = Object.assign(document.createElement('iframe'), { src: '/?phone', style: 'width:390px;height:720px;border:0' })
+        document.body.replaceChildren(frame)
+        let timer
+        addEventListener('message', ({ data }) => {
+            if (!data.bars) return
+            clearInterval(timer)
+            const page = frame.contentDocument, fits = [...page.querySelectorAll('.menu')].map(menu => { menu.open = true; const { left, right } = menu.lastElementChild.getBoundingClientRect(); menu.open = false; return left >= 0 && right <= 390 })
+            fetch('/result', { method: 'POST', body: JSON.stringify({ ...data, fits, header: page.querySelector('header').offsetHeight, wide: page.documentElement.scrollWidth }) })
+        })
+        timer = setInterval(() => { const add = frame.contentDocument?.getElementById('visual'); add?.contentWindow?.postMessage({ measure: true }, '*') }, 1500)
+    })
+}
+
+test('on a phone, nothing is out of the screen and the diagram has most of it', { skip: !chrome ? 'no Chrome' : !fs.existsSync(site) && 'run web/build.mjs first', timeout: 60000 }, async (t) => {
+    const { address, result } = await serve(t, phone)
+    browse(t, address)
+    const { bars, stage, header, ...others } = await result
+    assert.ok(bars.every(height => height < 50) && header < 90 && stage > 300, JSON.stringify({ bars, stage, header }))
+    assert.deepEqual(others, { menus: [true, true], palette: true, over: 0, fits: [true, true, true], wide: 390 })
+})
+
+/** Runs in the page, in French: files that are dropped, and the shortcuts. */
+async function french() {
+    localStorage.setItem('plantuml-helpers.language', 'fr')
+    const inside = () => addEventListener('message', ({ data }) => {
+        const $ = (id) => document.getElementById(id)
+        if (data.tell) return parent.postMessage({ told: { lang: document.documentElement.lang, first: $('first').textContent, looks: $('looks').firstElementChild.textContent, hint: $('quick').placeholder, drop: $('drop').checkVisibility(), strong: $('blank').firstElementChild.textContent,
+            focus: document.activeElement?.id, form: $('form').style.display === 'block' && $('form-title').textContent } }, '*')
+        if (!data.drop) return
+        const files = new DataTransfer()
+        files.items.add(new File([data.drop], data.name))
+        document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true, cancelable: true }))
+    })
+    document.addEventListener('readystatechange', () => { if (document.readyState === 'interactive') MODULES['visual.html'] = MODULES['visual.html'].replace('<script nonce="NONCE">', (tag) => `${tag}(${inside})()\n`) })
+    const result = {}, $ = (id) => document.getElementById(id), frame = () => $('visual').contentWindow
+    const until = async (what, check) => { for (let i = 0; i < 300; i++) { const found = await check(); if (found) return found; await new Promise(r => setTimeout(r, 100)) } throw new Error(`Nothing after 30 s: ${what}. Message: ${$('message')?.textContent}`) }
+    const ask = () => new Promise(resolve => { addEventListener('message', function heard({ data }) { if (data.told) { removeEventListener('message', heard); resolve(data.told) } }); frame().postMessage({ tell: true }, '*'); setTimeout(resolve, 1000, {}) })
+    const press = (key, more) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }))
+    try {
+        const { focus, form, ...page } = await until('the page in French', async () => { const now = await ask(); return now.strong?.includes(':') && now })
+        result.page = page
+        result.header = [document.documentElement.lang, $('open').textContent, $('png').textContent, $('full').getAttribute('aria-label'), $('server').placeholder]
+        const files = new DataTransfer()
+        files.items.add(new File(['CREATE TABLE client (id INT PRIMARY KEY);'], 'shop.sql'))
+        document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true, cancelable: true }))
+        await until('the tables', () => $('text').value.includes('client'))
+        frame().postMessage({ drop: '@startuml\nnode Dropped\n@enduml\n', name: 'dropped.puml' }, '*')
+        await until('the file dropped on the visual editor', () => $('text').value.includes('Dropped'))
+        result.name = $('name').value
+        frame().postMessage({ drop: 'x', name: 'photo.jpg' }, '*')
+        result.refused = await until('the message', () => $('message').textContent)
+        press('/'); result.quick = !!await until('the quick line', async () => (await ask()).focus === 'quick')
+        press('?'); result.keys = await until('the shortcuts', async () => (await ask()).form)
+        const saved = []
+        HTMLAnchorElement.prototype.click = function () { saved.push(this.download) }
+        press('s', { ctrlKey: true }); result.saved = saved
+    } catch (e) { result.failure = String(e.stack) }
+    await fetch('/result', { method: 'POST', body: JSON.stringify(result) })
+}
+
+test('in French, files are dropped and the shortcuts work', { skip: !chrome ? 'no Chrome' : !fs.existsSync(site) && 'run web/build.mjs first', timeout: 60000 }, async (t) => {
+    const { address, result } = await serve(t, french)
+    browse(t, address)
+    assert.deepEqual(await result, {
+        page: { lang: 'fr', first: 'Ajouter le premier élément', looks: 'Style', hint: 'Web > API > PostgreSQL, Redis : lit', drop: true, strong: 'Diagramme vide : ajoutez un élément, ou partez d’un modèle' },
+        header: ['fr', 'Ouvrir', 'Image PNG avec le code dedans', 'Plein écran', 'https://plantuml.example.com'],
+        name: 'dropped.puml', refused: 'Déposez un fichier PlantUML, docker-compose, Kubernetes, SQL, OpenAPI ou Keycloak.', quick: true, keys: 'Raccourcis clavier', saved: ['dropped.puml'],
+    })
 })

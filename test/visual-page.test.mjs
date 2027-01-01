@@ -40,6 +40,9 @@ function scenario(svg) {
             }
             message({ model: { ...model, empty: true, elements: {}, relations: [] } })
             result.blank = shown('blank')
+            // The empty page: a line to try, and the files of a project
+            message({ model: { ...model, quick: true, empty: true, elements: {}, relations: [] } })
+            $('examples').querySelector('button').click(); $('bring').click(); result.empty = [take(), $('examples').checkVisibility()]
             message({ svg, model })
             result.filled = !shown('blank')
             result.picks = [...document.querySelectorAll('#canvas [data-pick]')].map(g => g.dataset.pick).sort()
@@ -93,6 +96,14 @@ function scenario(svg) {
             result.light = [faded()]
             message({ svg, model: { ...bare.model, relations: [] } }); click(u); result.light.push(faded().includes('{"alias":"e"}')); key('f'); result.light.push(faded())
             message(bare); take()
+            // Menus: closed by Esc, a choice, or a press elsewhere
+            const looks = $('looks'), open = () => looks.open; looks.firstElementChild.click()
+            result.menus = [open(), $('style').checkVisibility()]; looks.firstElementChild.focus(); key('Escape'); result.menus.push(open())
+            looks.open = true; $('style').click(); result.menus.push(open(), take())
+            looks.open = true; click([canvas.left + 5, canvas.bottom - 5]); result.menus.push(open()); take()
+            // Shortcuts
+            document.activeElement.blur(); key('/'); result.keys = [document.activeElement.id]; key('/'); key('s', { ctrlKey: true }); result.keys.push(shown('form'), take())
+            document.activeElement.blur(); key('?'); result.keys.push($('form-title').textContent, $('form').querySelectorAll('dt').length > 10); key('Escape'); result.keys.push(shown('form'))
             // Tips, with their fixes
             result.tips = [$('tips').textContent.trim()]
             $('tips').click(); result.tips.push([...document.querySelectorAll('#form li')].map(li => li.firstChild.textContent))
@@ -108,8 +119,23 @@ function scenario(svg) {
             // Presentation: the arrows change the diagram, nothing else can be changed
             message({ file: { titles: ['1. A', '2. B', '3. C'], rank: 1, theme: '', themes: [], outline: false, brand: null } })
             $('present').click(); key('ArrowRight'); key('ArrowLeft'); key('Delete'); fire('dblclick', center(pick('{"alias":"u"}')))
-            result.present = [take(), $('slide').textContent.trim(), getComputedStyle($('bar')).display, shown('form')]
-            key('Escape'); key('Escape'); result.present.push(take(), getComputedStyle($('bar')).display !== 'none')
+            result.present = [take(), $('slide').querySelector('span').textContent, getComputedStyle($('bar')).display, shown('form')]
+            const [previous, next, end] = $('slide').querySelectorAll('button')
+            next.click(); previous.click(); end.click(); result.present.push(take(), getComputedStyle($('bar')).display !== 'none')
+            // Fingers: one moves the page, or what was selected before. Two zoom
+            const touch = { pointerType: 'touch', pointerId: 1, isPrimary: true }, away = [canvas.right - 5, canvas.bottom - 5], at = () => center(pick('{"alias":"e"}'))
+            const swipe = (from, to) => { fire('pointerdown', from, touch); fire('pointermove', to, touch); fire('pointerup', to, touch) }
+            $('fit').click(); click([canvas.left + 5, canvas.bottom - 5]); take()
+            swipe(at(), away); result.touch = [take()]
+            swipe(at(), away); result.touch.push(take())
+            const [x, y] = at(), other = { pointerType: 'touch', pointerId: 2, isPrimary: false }, size = () => parseInt($('level').textContent), first = size()
+            fire('pointerdown', [x - 20, y], touch); fire('pointerdown', [x + 20, y], other)
+            fire('pointermove', [x - 40, y], touch); fire('pointermove', [x + 40, y], other)
+            result.touch.push(Math.abs(size() / first - 2) < .05)
+            fire('pointerup', [x + 40, y], other); fire('pointermove', away, touch); fire('pointerup', away, touch); result.touch.push(size() / first < 2.1, take())
+            // The window to add: wide, and closed by its button
+            message({ svg, model: { ...model, providers: [{ lib: 'awslib14', title: 'AWS' }] } }); $('add').click()
+            result.palette = [$('palette').offsetWidth]; $('palette').querySelector('.close').click(); result.palette.push(shown('palette'))
             result.kept = !!document.querySelector('#canvas svg')
         } catch (error) { result.failure = String(error.stack) }
         report()
@@ -135,6 +161,9 @@ test('the page picks, connects, moves, edits and deletes', { skip: !chrome && 'n
     assert.deepEqual(result, {
         start: [{ type: 'ready' }],
         picks: ['{"alias":"e"}', '{"alias":"u"}', '{"alias":"v"}', '{"link":{"from":"u","to":"e","line":7}}'],
+        empty: [[{ type: 'quick', text: 'Web > API > PostgreSQL, Redis : reads' }, { type: 'command', name: 'import' }], true],
+        menus: [true, true, false, false, [{ type: 'command', name: 'style' }], false],
+        keys: ['quick', false, [{ type: 'save' }], 'Keyboard shortcuts', true, false],
         blank: true, filled: true, title: 'User', noName: [], zoomed: true,
         connect: [{ type: 'connect', from: 'u', to: 'e', values: { label: 'reads' }, arrow: '' }],
         into: [{ type: 'move', aliases: ['u'], parent: 'v' }],
@@ -161,7 +190,8 @@ test('the page picks, connects, moves, edits and deletes', { skip: !chrome && 'n
         named: [{ type: 'title', title: 'Shop' }],
         compare: [true, 2, 'Beautify: title', false, [{ type: 'beautify' }], [{ type: 'accept' }]],
         brand: [[], [{ type: 'brand', brand: { color: '#0f766e', font: 'Georgia', logo: '' } }]],
-        present: [[{ type: 'present', on: true }, { type: 'go', rank: 2 }, { type: 'go', rank: 0 }], '2. B   2/3', 'none', false, [{ type: 'present', on: false }], true],
+        present: [[{ type: 'present', on: true }, { type: 'go', rank: 2 }, { type: 'go', rank: 0 }], '2. B   2/3', 'none', false, [{ type: 'go', rank: 2 }, { type: 'go', rank: 0 }, { type: 'present', on: false }], true],
+        touch: [[], [{ type: 'move', aliases: ['e'] }], true, true, []], palette: [860, false],
     })
     assert.doesNotMatch(done.stdout, /<title>bad/)
 })

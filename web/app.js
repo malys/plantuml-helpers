@@ -94,7 +94,7 @@ $('split').onkeydown = (e) => {
     e.preventDefault()
 }
 $('full').hidden = !document.fullscreenEnabled
-$('full').onclick = () => page.requestFullscreen().catch(e => tell(`No full screen: ${e.message}`, true))
+$('full').onclick = () => page.requestFullscreen().catch(e => tell(tr('No full screen: {0}', e.message), true))
 document.addEventListener('fullscreenchange', () => {
     page.classList.toggle('full', !!document.fullscreenElement)
     // Esc leaves the full screen without telling the page of the visual editor
@@ -137,6 +137,7 @@ const textDocument = {
     languageId: 'plantuml',
     get fileName() { return $('name').value.trim() || 'diagram.puml' },
     getText: () => area.value,
+    save: () => save('puml'),
     get lineCount() { return area.value.split('\n').length },
     lineAt: (line) => ({ text: area.value.split('\n')[line] ?? '' }),
     offsetAt: ({ line, character }) => area.value.split('\n').slice(0, line).reduce((n, l) => n + l.length + 1, 0) + character,
@@ -160,11 +161,12 @@ const panel = {
 window.acquireVsCodeApi = () => ({ postMessage: (m) => parent.postMessage(m, '*') })
 document.documentElement.style.cssText = ${JSON.stringify(isDark() ? DARK : '')}
 window.addEventListener('message', (e) => { if (e.data.look !== undefined) { e.stopImmediatePropagation(); document.documentElement.style.cssText = e.data.look } })
+;(${catchFiles})((files) => parent.postMessage({ dropped: files }, '*'))
 </script>`
             frame.srcdoc = html.replace('<body>', () => `<body>${setup}`)
         },
         postMessage: (message) => frame.contentWindow.postMessage(message, '*'),
-        onDidReceiveMessage: (listener) => { window.addEventListener('message', ({ source, data }) => { if (source === frame.contentWindow) listener(data) }) },
+        onDidReceiveMessage: (listener) => { window.addEventListener('message', ({ source, data }) => { if (source !== frame.contentWindow) return; if (Array.isArray(data.dropped)) take(data.dropped); else listener(data) }) },
     },
     reveal: () => frame.focus(),
     onDidDispose() {},
@@ -202,13 +204,21 @@ function need(id) {
     return loaded[id] = module.exports
 }
 const core = need('./core.js')
+const language = stored('language') || navigator.language, words = need('./words.js').wordsOf(language), tr = need('./words.js').translator(language)
+if (words.lang) {
+    page.lang = words.lang
+    for (const e of document.body.querySelectorAll('*')) {
+        for (const name of ['title', 'placeholder', 'aria-label']) if (e.hasAttribute(name)) e.setAttribute(name, tr(e.getAttribute(name)))
+        for (const node of e.childNodes) if (node.nodeType === Node.TEXT_NODE && node.data.trim()) node.data = node.data.replace(node.data.trim(), (text) => tr(text))
+    }
+}
 const { draw, toPng } = need('./draw.js')({ base: new URL('engine/', location.href).href, need })
 let visual
 loaded['./cli.js'].run = need('./render.js').runWith({ serverOf: () => $('server').value.trim(), draw })
 
 const diagram = () => {
     const found = core.blocks(area.value)[visual?.rank ?? 0]
-    if (!found) tell('There is no @startuml ... @enduml diagram.', true)
+    if (!found) tell(tr('This file has no @startuml ... @enduml diagram.'), true)
     return found
 }
 function rewrite(transform) {
@@ -222,8 +232,9 @@ const commands = {
     undo: () => travel(-1), redo: () => travel(1),
     'plantumlHelpers.toggleElk': () => rewrite(core.toggleElk),
     'plantumlHelpers.toggleStyle': () => rewrite(core.toggleStyle),
-    'plantumlHelpers.cleanLayout': () => rewrite(core.cleanLayout) || tell('No manual placement in this diagram.'),
+    'plantumlHelpers.cleanLayout': () => rewrite(core.cleanLayout) || tell(tr('No manual placement in this diagram.')),
     'plantumlHelpers.exportPng': () => save('png'),
+    'plantumlHelpers.newFromFiles': () => $('import').click(),
 }
 
 // ---- Files
@@ -242,18 +253,26 @@ $('copy').onclick = async () => {
     const block = diagram()
     if (!block) return
     try {
-        if (!navigator.clipboard || !window.ClipboardItem) throw new Error('this browser only copies images on a https page')
+        if (!navigator.clipboard || !window.ClipboardItem) throw new Error(tr('this browser only copies images on a https page'))
         // Given at once as a promise: a browser only allows a copy right after the click
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(block) })])
-        tell('Image copied. Paste it with Ctrl+V.')
-    } catch (e) { tell(`Image not copied: ${e.message}`, true) }
+        tell(tr('Image copied. Paste it with Ctrl+V.'))
+    } catch (e) { tell(tr('Image not copied: {0}', e.message), true) }
 }
 $('share').onclick = async () => {
     try {
         const link = await need('./render.js').linkTo(location.href, area.value, textDocument.fileName)
         await navigator.clipboard.writeText(link)
-        tell(`Link copied. Whoever has it can read the whole file.${link.length > 8000 ? ` It is long (${link.length} letters): some mail and chat programs cut such links, then send the .puml file.` : ''}`)
-    } catch (e) { tell(`Link not copied: ${e.message}`, true) }
+        tell(tr('Link copied. Whoever has it can read the whole file.') + (link.length > 8000 ? ` ${tr('It is long ({0} letters): some mail and chat programs cut such links, then send the .puml file.', link.length)}` : ''))
+    } catch (e) { tell(tr('Link not copied: {0}', e.message), true) }
+}
+/** What a page gets when files are dropped on it. It also runs in the page of the visual editor, which covers most of this one. */
+function catchFiles(give) {
+    const page = document.documentElement, hasFiles = (e) => e.dataTransfer?.types.includes('Files')
+    let timer
+    const show = (on) => { clearTimeout(timer); page.style.opacity = on ? .6 : ''; if (on) timer = setTimeout(show, 500, false) }
+    addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); show(true) } })
+    addEventListener('drop', (e) => { if (hasFiles(e)) { e.preventDefault(); show(false); give([...e.dataTransfer.files]) } })
 }
 async function save(format) {
     if (format === 'puml') return download(new Blob([area.value], { type: 'text/plain' }), 'puml')
@@ -266,7 +285,7 @@ async function save(format) {
         if (error) throw new Error(error)
         download(new Blob([image], { type: 'image/svg+xml' }), 'svg', part)
     } catch (e) {
-        tell(`Diagram not exported: ${e.message}`, true)
+        tell(tr('Diagram not exported: {0}', e.message), true)
     }
 }
 function open(text, name) {
@@ -294,46 +313,83 @@ async function openKeycloak(files) {
 /** The look of the user, for the diagrams made outside of the visual editor. */
 const brand = { get: () => { try { return JSON.parse(stored('brand')) } catch { return null } }, set: (value) => store('brand', JSON.stringify(value)) }
 const branded = (text) => core.readBrand(brand.get()) ? core.blocks(text).reverse().reduce((all, b) => all.slice(0, b.start) + core.setBrand(b.text, brand.get()) + all.slice(b.end), text) : text
-$('new').onclick = () => { open(branded(EMPTY), 'diagram.puml'); tell('New diagram. Undo brings the previous one back.') }
+$('new').onclick = () => { open(branded(EMPTY), 'diagram.puml'); tell(tr('New diagram. Undo brings the previous one back.')) }
 const PLANTUML_FILES = $('file').accept
 $('open').onclick = () => { $('file').accept = PLANTUML_FILES; $('file').click() }
 $('import').onclick = () => { $('file').accept = '.yml,.yaml,.sql,.ddl,.json'; $('file').click() }
 $('file').onchange = async ({ target }) => {
-    const files = await Promise.all([...target.files].map(async (file) => ({ name: file.name, text: await file.text() })))
+    const chosen = [...target.files]
     target.value = '' // the same file can be opened again
-    if (!files.length) return
+    if (chosen.length) await read(chosen)
+}
+/** Files that were dropped: anything can be among them. */
+async function take(dropped) {
+    const known = dropped.filter(file => file instanceof File && /\.(?:puml|plantuml|pu|iuml|wsd|txt|json|ya?ml|sql|ddl)$/i.test(file.name))
+    if (!known.length) return tell(tr('Drop a PlantUML file, or a docker-compose, Kubernetes, SQL, OpenAPI or Keycloak file.'), true)
+    await read(known)
+}
+catchFiles(take)
+async function read(chosen) {
+    const files = await Promise.all(chosen.map(async (file) => ({ name: file.name, text: await file.text() })))
     if (!/\.(?:json|ya?ml|sql|ddl)$/i.test(files[0].name)) return open(files[0].text, files[0].name)
     try {
         const { drawFiles, isKeycloak } = need('./imports.js')
         if (isKeycloak(files)) return await openKeycloak(files)
         const { text, name } = drawFiles(files, { yaml: need('./yaml.js'), catalog })
         open(branded(text), name)
-    } catch (e) { tell(`${files.map(f => f.name).join(', ')}: ${e.message}`, true) }
+    } catch (e) { tell(`${files.map(f => f.name).join(', ')}: ${tr(e.message)}`, true) }
 }
 for (const format of ['puml', 'svg', 'png']) $(format).onclick = () => save(format)
+// A menu closes after a choice, a click elsewhere or Esc. The options stay open while they are changed
+const menus = [...document.querySelectorAll('.menu')], closeMenus = (but) => { for (const menu of menus) if (menu !== but) menu.open = false }
+document.addEventListener('click', ({ target }) => closeMenus(target.closest('button') ? undefined : target.closest('.menu')))
+// A click in the visual editor only takes the focus. Another window does not close them: the address of the server may be there
+window.addEventListener('blur', () => { if (document.activeElement === frame) closeMenus() })
+document.addEventListener('keydown', (e) => {
+    const menu = e.key === 'Escape' && menus.find(m => m.open)
+    if (menu) { closeMenus(); menu.firstElementChild.focus() }
+})
+document.addEventListener('keydown', (e) => {
+    const ctrl = e.ctrlKey || e.metaKey
+    if (e.altKey || $('ask').open) return
+    if (ctrl && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); save('puml') }
+    // The other shortcuts are those of the visual editor
+    else if (!ctrl && /^[/?]$/.test(e.key) && !e.target.closest?.('input, textarea, select')) {
+        e.preventDefault()
+        frame.focus()
+        panel.webview.postMessage({ shortcut: e.key })
+    }
+})
+$('language').onchange = () => {
+    store('language', $('language').value)
+    // The page starts again: only if it finds the diagram back
+    if (stored('language') === $('language').value && (stored('text') ?? EMPTY) === area.value) location.reload()
+    else tell(tr('This browser keeps nothing for this page: the language cannot be changed.'), true)
+}
 $('name').onchange = () => store('name', $('name').value)
 $('server').onchange = () => {
     const address = $('server').value.trim()
-    if (address && !/^https?:\/\//.test(address)) { $('server').value = ''; tell('The address of the server starts with https://', true) }
+    if (address && !/^https?:\/\//.test(address)) { $('server').value = ''; tell(tr('The address of the server starts with https://'), true) }
     store('server', $('server').value.trim())
     showPrivacy()
     changed()
 }
-const showPrivacy = () => { $('privacy').textContent = $('server').value ? 'Diagrams are sent to this server.' : 'Diagrams stay in this browser.' }
+const showPrivacy = () => { $('privacy').textContent = $('server').value ? tr('Diagrams are sent to {0}.', URL.canParse($('server').value) ? new URL($('server').value).host : tr('your server')) : '' }
 
 let catalog
 window.addEventListener('hashchange', () => location.reload())
 async function start() {
     $('look').value = stored('look') || ''
-    resize(Number(stored('code') ?? size))
+    $('language').value = stored('language') || ''
+    resize(Number(stored('code') ?? (innerWidth <= 700 ? 25 : size))) // a phone first shows the diagram
     dress()
     if (isShared && stored('link') !== shared.get('d')) {
         try {
             store('text', (await need('./render.js').decode(shared.get('d'))).replace(/\r\n?/g, '\n'))
             store('name', (shared.get('n') ?? '').slice(0, 100))
             store('link', shared.get('d'))
-            tell('Shared diagram, kept in this tab only. Save .puml to keep it.')
-        } catch (e) { tell(`This link is damaged: ${e.message}`, true) }
+            tell(tr('Shared diagram, kept in this tab only. Save it as a PlantUML file to keep it.'))
+        } catch (e) { tell(tr('This link is damaged: {0}', e.message), true) }
     }
     area.value = stored('text') || EMPTY
     paint()
@@ -345,7 +401,7 @@ async function start() {
     const response = await fetch('catalog.json')
     if (!response.ok) throw new Error(`the catalog answered ${response.status}`)
     catalog = new core.Catalog(await response.json())
-    visual = need('./visual.js')({ catalog, libraries: () => core.DEFAULT_LIBRARIES, plantumlEnv: () => ({}), themes: MODULES.themes, brand, present })
+    visual = need('./visual.js')({ catalog, libraries: () => core.DEFAULT_LIBRARIES, plantumlEnv: () => ({}), themes: MODULES.themes, brand, present, language })
     follow()
 }
-start().catch(e => tell(`The visual editor did not start: ${e.message}`, true))
+start().catch(e => tell(tr('The visual editor did not start: {0}', e.message), true))

@@ -42,6 +42,7 @@ const vscode = {
         registerCompletionItemProvider: register('completion'), registerSignatureHelpProvider: register('signature'),
         registerHoverProvider: register('hover'), registerCodeActionsProvider: register('fix'),
     },
+    env: {},
     commands: { registerCommand: (name, run) => { commands[name] = run; return { dispose() {} } } },
     extensions: { getExtension: () => undefined },
     Uri: { file: (f) => f },
