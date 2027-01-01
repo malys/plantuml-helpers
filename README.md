@@ -12,6 +12,8 @@ Download `plantuml-helpers.vsix` from the [latest release](https://github.com/ma
 code --install-extension plantuml-helpers.vsix     # or: codium --install-extension ...
 ```
 
+The extension then tells you when a new version is there, and installs it after a click, or without asking if you prefer.
+
 Run **PlantUML Helpers: New Diagram**, or type `c4-container`, `cloud-aws` or `sequence` in a `.puml` file. See the [extension documentation](./vscode/README.md).
 
 With Claude Code or Codex, run **Generate or Change Diagram with AI** and describe the diagram: the agent uses the real icons of the PlantUML libraries.

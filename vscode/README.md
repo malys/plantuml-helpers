@@ -166,3 +166,4 @@ docker run -d -p 127.0.0.1:8080:8080 plantuml/plantuml-server:jetty
 * `plantumlHelpers.agent`: `claude`, `codex` or `ask` (default).
 * `plantumlHelpers.brand`: your colour, font and logo, filled by *My style*.
 * `plantumlHelpers.lint`: set to `false` to turn the checks off.
+* `plantumlHelpers.updates`: `ask` (default) says when a new version is on GitHub and installs it after a click, `automatic` installs it without asking, `off` never looks. The extension looks at most once a day, when a PlantUML file is open, and checks the downloaded file before it is installed. **Check for Updates** looks at once.

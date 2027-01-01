@@ -47,7 +47,7 @@ const vscode = {
     extensions: { getExtension: () => undefined },
     Uri: { file: (f) => f },
     window: { onDidChangeTextEditorSelection: event, createWebviewPanel: () => ({ webview: { postMessage() {}, onDidReceiveMessage: event }, onDidDispose() {}, reveal() {} }) },
-    ViewColumn: {},
+    ViewColumn: {}, ExtensionMode: { Production: 1 }, ProgressLocation: {}, ConfigurationTarget: { Global: 1 },
 }
 
 function doc(text) {
@@ -77,7 +77,7 @@ const context = { subscriptions: [], extensionPath: fileURLToPath(new URL('../vs
 /** require() for the files of the extension, with the fake in place of `vscode`. */
 function load(id) {
     if (id === 'vscode') return vscode
-    if (!/^\.\/(extension|visual)\.js$/.test(id)) return require(id)
+    if (!/^\.\/(extension|visual|update)\.js$/.test(id)) return require(id)
     const module = {}, source = new URL(`../vscode/${id}`, import.meta.url)
     new Function('require', 'module', '__dirname', fs.readFileSync(source, 'utf8'))(load, module, context.extensionPath)
     return module.exports
@@ -537,4 +537,42 @@ test('new diagram from files, and a link to the web editor', { skip: !(built && 
     picked = [{ fsPath: fileURLToPath(new URL('../package.json', import.meta.url)) }]
     await commands['plantumlHelpers.newFromFiles']()
     assert.match(error, /^package\.json: /)
+})
+
+test('updates: once a day, asked first unless automatic, and only the file GitHub announced', async (t) => {
+    const { update } = load('./update.js'), folder = fs.mkdtempSync(path.join(os.tmpdir(), 'update-')), kept = { window: vscode.window, commands: vscode.commands, Uri: vscode.Uri, configuration: vscode.workspace.getConfiguration, fetch: globalThis.fetch }
+    t.after(() => { fs.rmSync(folder, { recursive: true }); globalThis.fetch = kept.fetch; vscode.window = kept.window; vscode.commands = kept.commands; vscode.Uri = kept.Uri; vscode.workspace.getConfiguration = kept.configuration })
+    const file = 'the extension', sha256 = require('crypto').createHash('sha256').update(file).digest('hex'), address = 'https://github.com/malys/plantuml-helpers/releases/download/v1.2.10/plantuml-helpers.vsix'
+    let mode, answer, release, state, log
+    const start = (changes = {}) => {
+        state = {}; log = []; mode = 'ask'; answer = undefined
+        release = { tag_name: 'v1.2.10', html_url: 'https://github.com/page', assets: [{ name: 'plantuml-helpers.vsix', digest: `sha256:${sha256}`, browser_download_url: address, ...changes }] }
+    }
+    const context = { extensionMode: 1, extension: { packageJSON: { version: '1.2.9' } }, globalStorageUri: { fsPath: folder }, globalState: { get: (key, value) => state[key] ?? value, update: async (key, value) => { state[key] = value } } }
+    globalThis.fetch = async (url) => { log.push(url === address ? 'download' : 'look'); return url === address ? new Response(file) : Response.json(release) }
+    vscode.Uri = { file: (f) => f, parse: (f) => f }
+    vscode.workspace.getConfiguration = () => ({ get: () => mode, update: async (_key, value) => { mode = value } })
+    vscode.commands = { executeCommand: async (name, f) => { log.push(name.split('.').at(-1)); if (f) assert.equal(fs.readFileSync(f, 'utf8'), file) } }
+    vscode.window = { withProgress: (_options, run) => run(), showInformationMessage: async (text) => { log.push(text.match(/available|installed|last version/)[0]); return answer }, showErrorMessage: (text) => { log.push(text) } }
+
+    start(); await update(context); await update(context)
+    assert.deepEqual(log, ['look', 'available']) // no answer: nothing is installed, and the next look is tomorrow
+    start(); answer = 'Install'; await update(context)
+    assert.deepEqual([log, mode, state['update.installed']], [['look', 'available', 'download', 'installExtension', 'installed'], 'ask', '1.2.10'])
+    state['update.checked'] = 0; log = []; await update(context)
+    assert.deepEqual(log, ['look']) // installed already, in a window that was not loaded again
+    start(); answer = 'Always Install'; await update(context)
+    assert.equal(mode, 'automatic')
+    start(); mode = 'automatic'; await update(context)
+    assert.deepEqual(log, ['look', 'download', 'installExtension', 'installed'])
+    start(); mode = 'off'; await update(context); await update({ ...context, extensionMode: 2 })
+    assert.deepEqual(log, [])
+    start(); release.tag_name = 'v1.2.9'; await update(context, true)
+    assert.deepEqual(log, ['look', 'last version'])
+    // Another file, or one from elsewhere, is never installed
+    for (const changes of [{ digest: `sha256:${'0'.repeat(64)}` }, { digest: undefined }, { browser_download_url: 'https://example.com/x.vsix' }]) {
+        start(changes); mode = 'automatic'; await update(context, true)
+        assert.ok(!log.includes('installExtension') && /was not updated/.test(log.at(-1)), log.join())
+    }
+    assert.deepEqual(fs.readdirSync(folder), [])
 })
