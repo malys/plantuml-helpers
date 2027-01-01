@@ -332,8 +332,10 @@ async function scenario() {
         $('share').click()
         result.shared = { link: await until('the link', () => clips[1]), text: $('text').value }
         act({ type: 'present', on: true })
+        await until('the presentation', () => document.documentElement.classList.contains('presenting'))
         result.present = [$('visual').offsetWidth === innerWidth, $('visual').offsetHeight === innerHeight]
         act({ type: 'present', on: false })
+        await until('the end of the presentation', () => !document.documentElement.classList.contains('presenting'))
         result.present.push($('visual').offsetHeight < innerHeight)
         type('@startuml\nfoo bar baz\n@enduml\n')
         $('message').textContent = ''
