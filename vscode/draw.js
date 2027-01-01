@@ -8,6 +8,12 @@
 const NOT_IN_WASM = /\{scale\b|<(?:awslib|ibm\b)|<(?:math|latex)>|@start(?:math|latex|ditaa)\b|^\s*sudoku\b/im
 
 /**
+ * Before version 136, or about, Chrome says that it has all this WebAssembly needs, then freezes while it optimizes it: seen with the
+ * V8 of Chrome 124, right with the one of Chrome 136. VS Code has such a Chrome until the middle of 2025.
+ */
+const freezes = (browser) => Number(/Chrom(?:e|ium)\/(\d+)/.exec(browser)?.[1] ?? Infinity) < 136
+
+/**
  * `base` is the address of the folder of the engine, `need(id)` gives the modules of the page.
  * PlantUML in WebAssembly draws when it can: the same images, two to three times faster.
  */
@@ -31,6 +37,7 @@ module.exports = ({ base, need }) => {
     })
     const inJs = once(async () => (await import(`${base}plantuml.js`)).renderToString)
     const inWasm = once(async () => {
+        if (freezes(navigator.userAgent)) throw new Error('this browser is too old for it')
         await load(`${base}plantuml.wasm-functions.js`)
         const engine = await import(`${base}plantuml-wasm.js`)
         if (!engine.isWasmGCSupported()) throw new Error('this browser is too old for it')
@@ -73,4 +80,4 @@ module.exports = ({ base, need }) => {
         },
     }
 }
-module.exports.NOT_IN_WASM = NOT_IN_WASM
+Object.assign(module.exports, { NOT_IN_WASM, freezes })

@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import v8 from 'node:v8'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url)), site = path.join(root, 'site'), extension = path.join(root, 'vscode/engine')
@@ -32,6 +33,7 @@ const runtime = wasm.length && await (async () => {
     const noted = new Map(), folder = fs.mkdtempSync(path.join(os.tmpdir(), 'runtime-')), file = path.join(folder, 'runtime.mjs')
     globalThis.PLANTUML_FUNCTION = (...texts) => { noted.set(JSON.stringify(texts), texts); return new Function(...texts) }
     fs.writeFileSync(file, code)
+    v8.setFlagsFromString('--liftoff-only') // the optimizer of Node 22 never ends on this engine
     try { await (await import(pathToFileURL(file))).load(fs.readFileSync(path.join(engine, 'plantuml.wasm')), {}) } finally { fs.rmSync(folder, { recursive: true }) }
     const functions = [...noted].map(([key, texts]) => `${JSON.stringify(key)}: function (${texts.slice(0, -1).join(', ')}) {\n${texts.at(-1)}\n}`)
     return { code, functions: `// Written by web/build.mjs: the functions of plantuml.wasm-runtime.js
@@ -98,4 +100,3 @@ fs.writeFileSync(path.join(extension, 'page.js'), [
     '{\nconst loaded = {}\nconst need = (id) => { if (!loaded[id]) { const module = { exports: {} }; loaded[id] = module; MODULES[id](module, module.exports, need, { env: {} }, "") } return loaded[id].exports }\nneed(\'./page.js\')\n}\n',
 ].join(''))
 console.log(`site/: ${parts.length + libraries.length} files of PlantUML`)
-process.exit() // the engine in WebAssembly, once started, would keep Node waiting
