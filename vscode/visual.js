@@ -13,6 +13,7 @@ const assist = require('./assist.js')
 const templates = Object.entries(require('./snippets/architecture.json'))
 const { run } = require('./cli.js')
 const { runWith, withSource } = require('./render.js')
+const { wordsOf, translator } = require('./words.js')
 
 const C4 = { title: 'C4', kinds: ['Person', 'System', 'SystemDb', 'SystemQueue', 'Container', 'ContainerDb', 'ContainerQueue', 'Component', 'ComponentDb', 'ComponentQueue',
     'Person_Ext', 'System_Ext', 'SystemDb_Ext', 'SystemQueue_Ext', 'Container_Ext', 'ContainerDb_Ext', 'ContainerQueue_Ext', 'Component_Ext', 'ComponentDb_Ext', 'ComponentQueue_Ext'],
@@ -40,13 +41,13 @@ const IMPLICIT = { SEQUENCE: 'participant', CLASS: 'class', STATE: 'state' }
 /** Commands of the extension that work on the diagram under the cursor. */
 const COMMANDS = { elk: 'toggleElk', style: 'toggleStyle', tidy: 'cleanLayout' }
 /** Those that ask questions or write elsewhere: the page does not wait for them. */
-const EXPORTS = { png: 'exportPng', link: 'copyLink', open: 'openFromOutline', send: 'sendToOutline' }
+const EXPORTS = { png: 'exportPng', link: 'copyLink', open: 'openFromOutline', send: 'sendToOutline', import: 'newFromFiles' }
 /** Actions that do not change the diagram on the page. */
-const FREE = ['ready', 'go', 'more', 'brand', 'present']
+const FREE = ['ready', 'go', 'more', 'brand', 'present', 'save']
 /** The types that one line of text can draw, and those with colours of their own to replace. */
 const QUICK = /^(?:DESCRIPTION|SEQUENCE|CLASS|STATE)$/, BRANDED = /^[ \t]*@start(?:uml|mindmap|wbs|gantt)\b/
 
-const titleOf = ({ text }, i) => `${i + 1}. ${(text.match(/^[ \t]*@start\w+[ \t]+(\S.*)/)?.[1] ?? text.match(/^[ \t]*title[ \t]+(\S.*)/m)?.[1] ?? 'Diagram').trim().slice(0, 40)}`
+const titleOf = ({ text }, i, name) => `${i + 1}. ${(text.match(/^[ \t]*@start\w+[ \t]+(\S.*)/)?.[1] ?? text.match(/^[ \t]*title[ \t]+(\S.*)/m)?.[1] ?? name).trim().slice(0, 40)}`
 /** The visual editors that are open, by document. */
 const opened = new Map()
 
@@ -54,11 +55,13 @@ const opened = new Map()
  * Opens the visual editor of the active document, or shows it again.
  * `engine`, if any: { folder, draws(text) }, the PlantUML that runs in the page and the diagrams it can draw. The others use run().
  * `outline`: whether the host is VS Code, with its commands for Outline.
+ * `language`: the one of the words, such as `fr`.
  * `brand`: { get(), set(value) } keeps the colours, font and logo of the user. `present(on)`, if any, gives the page the whole screen.
  */
-function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = [], outline = false, brand: kept = { get() {}, set() {} }, present }) {
+function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = [], outline = false, brand: kept = { get() {}, set() {} }, present, language }) {
+    const tr = translator(language)
     const editor = vscode.window.activeTextEditor
-    if (editor?.document.languageId !== 'plantuml') return vscode.window.showWarningMessage('Open a PlantUML file first.')
+    if (editor?.document.languageId !== 'plantuml') return vscode.window.showWarningMessage(tr('Open a PlantUML file first.'))
     const { document } = editor
     if (opened.has(document)) {
         opened.get(document).reveal()
@@ -78,7 +81,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         { viewColumn: vscode.ViewColumn.Beside }, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true, localResourceRoots: engine ? [vscode.Uri.file(engine.folder)] : [] })
     const nonce = crypto.randomBytes(16).toString('hex')
     const html = fs.readFileSync(path.join(__dirname, 'visual.html'), 'utf8')
-    panel.webview.html = (engine ? withEngine(html, panel.webview, engine.folder) : html).replaceAll('NONCE', nonce)
+    panel.webview.html = (engine ? withEngine(html, panel.webview, engine.folder) : html).replace('const WORDS = {}', () => `const WORDS = ${JSON.stringify(wordsOf(language))}`).replaceAll('NONCE', nonce)
 
     let timer, turn = 0, type = 'DESCRIPTION', select, icons = new Map(), looking = 0
     const pictures = new Map()
@@ -95,7 +98,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
             jobs.delete(id)
             error === undefined ? resolve(image) : reject(new Error(error))
         }
-        const late = setTimeout(done, 60000, { error: 'the diagram took more than a minute' })
+        const late = setTimeout(done, 60000, { error: tr('the diagram took more than a minute') })
         jobs.set(id, done)
         ready.then(() => panel.webview.postMessage({ draw: { id, ...job } }))
     })
@@ -106,7 +109,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
     let told
     function tell() {
         const all = core.blocks(document.getText())
-        const file = { titles: all.map(titleOf), rank, theme: all[rank] ? core.themeOf(all[rank].text) : '', themes, outline, brand: brandNow() }
+        const file = { titles: all.map((b, i) => titleOf(b, i, tr('Diagram'))), rank, theme: all[rank] ? core.themeOf(all[rank].text) : '', themes, outline, brand: brandNow() }
         if (told === (told = JSON.stringify(file))) return
         panel.webview.postMessage({ file })
     }
@@ -191,7 +194,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         const mine = ++turn
         tell()
         const current = block()
-        if (!current) return panel.webview.postMessage({ error: 'This file has no @startuml ... @enduml diagram.' })
+        if (!current) return panel.webview.postMessage({ error: tr('This file has no @startuml ... @enduml diagram.') })
         panel.webview.postMessage({ busy: true })
         const result = await render(current.text)
         if (mine !== turn) return // a newer text is being rendered
@@ -215,7 +218,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
     /** Replaces the changed lines only, so that the undo history and the cursor stay useful. `then` is selected in the next image. */
     async function apply(before, after, then) {
         if (after === null || after === before.text) return
-        if (block()?.raw !== before.raw) return vscode.window.showWarningMessage('The diagram changed meanwhile: please try again.')
+        if (block()?.raw !== before.raw) return vscode.window.showWarningMessage(tr('The diagram changed meanwhile: please try again.'))
         const { from, to, text } = core.change(before.raw, before.raw.includes('\r\n') ? after.replace(/\n/g, '\r\n') : after)
         select = then
         await write(before.start + from, before.start + to, text)
@@ -269,10 +272,11 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
             await goTo(core.blocks(document.getText()).length - 1)
         },
         theme: (before, { name }) => (name === '' || themes.includes(name)) && apply(before, core.setTheme(before.text, name)),
+        save: () => document.save(),
         undo: () => inText('undo'),
         redo: () => inText('redo'),
         command: (_before, { name }) => Object.hasOwn(COMMANDS, name) ? inText(`plantumlHelpers.${COMMANDS[name]}`)
-            : Object.hasOwn(EXPORTS, name) && (outline || name === 'png') && inText(`plantumlHelpers.${EXPORTS[name]}`, false),
+            : Object.hasOwn(EXPORTS, name) && (outline || /^(?:png|import)$/.test(name)) && inText(`plantumlHelpers.${EXPORTS[name]}`, false),
         across: (before) => apply(before, edit.toggleAcross(before.text)),
         search: (_before, { query, lib }) => lib === icon.ONLINE.lib ? online(String(query)) : offer({ query, lib }, { icons: catalog.searchIcons(String(query), { only: lib || undefined, libraries: libraries(document), limit: 60 }) }),
         browse: (_before, { lib, category }) => icon.PROVIDERS.some(p => p.lib === lib) && offer({ query: '', lib, category }, icon.browse(catalog, lib, category)),
@@ -288,14 +292,14 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         },
         icons(before) {
             const { text, count } = type === 'DESCRIPTION' ? assist.addIcons(before.text, catalog, context()) : { count: 0 }
-            return count ? apply(before, text) : vscode.window.showInformationMessage('No other known product in the names of this diagram.')
+            return count ? apply(before, text) : vscode.window.showInformationMessage(tr('No other known product in the names of this diagram.'))
         },
         async beautify(before) {
             const one = core.blocks(document.getText()).length === 1
             const { text, done } = assist.beautify(before.text, catalog, { ...context(), brand: brandNow(), fileName: one ? document.fileName : '' })
-            if (!done.length) return vscode.window.showInformationMessage('This diagram is already clean.')
+            if (!done.length) return vscode.window.showInformationMessage(tr('This diagram is already clean.'))
             const result = await render(text), image = result?.image?.toString('utf8')
-            if (!image?.includes('<svg')) return vscode.window.showWarningMessage(`The cleaner diagram cannot be drawn: ${result?.error ?? 'no PlantUML found'}`)
+            if (!image?.includes('<svg')) return vscode.window.showWarningMessage(tr('The cleaner diagram cannot be drawn: {0}', result?.error ?? tr('no PlantUML found')))
             proposal = { before, text }
             panel.webview.postMessage({ proposal: { image, done } })
         },
@@ -322,7 +326,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
             const parts = assist.split(before.text, catalog), text = document.getText()
             if (!parts.length) return
             await write(text.length, text.length, `${/[^\n]$/.test(text) ? '\n' : ''}\n${parts.join('\n\n')}\n`)
-            vscode.window.showInformationMessage(`${parts.length} diagrams added to the file: choose one in the list.`)
+            vscode.window.showInformationMessage(tr('{0} diagrams added to the file: choose one in the list.', parts.length))
         },
         /** Keeps the look of the user, and gives it to every diagram of the file. Null forgets it. */
         async brand(_before, { brand }) {
@@ -459,7 +463,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
     /** The other actions do not wait for the answer. */
     function online(query) {
         const mine = ++looking, asked = { query, lib: icon.ONLINE.lib }
-        icon.searchOnline(query).then(icons => ({ icons }), e => ({ icons: [], note: `The online icons cannot be reached: ${e.message}.` }))
+        icon.searchOnline(query).then(icons => ({ icons }), e => ({ icons: [], note: tr('The online icons cannot be reached: {0}.', e.message) }))
             .then(found => { if (mine === looking) offer(asked, found) })
     }
     /** Sends the icons, then their pictures as PlantUML draws them. */
@@ -478,7 +482,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         }
         draw().catch(() => {}) // without pictures, the names are enough
     }
-    const unknown = () => vscode.window.showInformationMessage('This element is not declared in a form the visual editor can change: edit its text.')
+    const unknown = () => vscode.window.showInformationMessage(tr('This element is not declared in a form the visual editor can change: edit its text.'))
 
     /** Shows a line of the diagram in the text, if the text is visible or if asked to. */
     async function showLine(before, number, open) {
@@ -500,7 +504,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
             return queue = queue.then(async () => {
                 const before = block()
                 if (!Object.hasOwn(actions, action) || (!FREE.includes(action) && (!before || shown !== rank))) return
-                try { await actions[action](before, target) } catch (e) { vscode.window.showErrorMessage(`Visual editor: ${e.message}`) }
+                try { await actions[action](before, target) } catch (e) { vscode.window.showErrorMessage(tr('Visual editor: {0}', e.message)) }
             })
         }),
         vscode.workspace.onDidChangeTextDocument(e => {

@@ -64,9 +64,9 @@ The second bar of the visual editor:
 * **Icons** gives the known products of the whole diagram their icon and shape.
 * **Beautify** does it all in one go: manual placement removed, right-angle lines, modern style, icons, title, and a legend for C4. You see before and after, and nothing changes until *Apply*. Your colours, theme and direction stay.
 * **Tips** tells what makes the diagram hard to read, with a button for each: too many shapes, arrows without text, too many colours, elements linked to nothing, no title.
-* **My style**: your colour, font and logo, for the diagrams of this file and all the new ones. It is written in the file, so that everybody sees the same. To share it with a team, put `plantumlHelpers.brand` in the settings of the workspace.
+* **Style > My style**: your colour, font and logo, for the diagrams of this file and all the new ones. It is written in the file, so that everybody sees the same. To share it with a team, put `plantumlHelpers.brand` in the settings of the workspace.
 * **Show links** (`F`): click an element, and everything that is not linked to it fades.
-* **Present**: the diagrams of the file one after the other, with the arrow keys. In the browser it takes the whole screen; in VS Code it fills the panel. `Esc` comes back.
+* **Present**: the diagrams of the file one after the other, with the arrow keys. In the browser it takes the whole screen; in VS Code it fills the panel. The buttons at the bottom right do the same. `Esc` comes back.
 
 ## Share on a wiki
 
@@ -97,7 +97,7 @@ If someone replaced the image in the meantime, nothing is overwritten: you choos
 
 
 * **Several diagrams** in one file: choose one in the list, or place the cursor in its text. *Add diagram* adds one at the end.
-* **Theme**: gives the diagram one of the themes of PlantUML.
+* **Style > Theme**: gives the diagram one of the themes of PlantUML.
 * **Outline**: *Open from Outline* and *Send to Outline* are in the toolbar.
 * **Start** from a gallery: an empty file shows the templates for C4, clouds, UML, security, AI, projects and data.
 * **Add** (`A`, or double-click the background): search a shape or one of the 20,000 icons, type its name, done. The shapes offered fit the diagram.
@@ -111,7 +111,8 @@ If someone replaced the image in the meantime, nothing is overwritten: you choos
 * **Find**: `Ctrl+F` searches the names in the image.
 * **Arrows**: click one to choose its kind (inheritance, composition, crow's foot, `BiRel`...), reverse it (`R`), make it dashed, edit or delete it (`Del`).
 * **Every type of diagram**: C4, architecture, cloud, ArchiMate, use case, class, object, entity relationship, state and sequence are edited by shape. Activity, mind map, work breakdown, Gantt, timing, network, mockup, JSON, YAML, Chen, EBNF and regular expressions are edited by step: click one to change it, add the next one, or drag it elsewhere. Other types show their image next to the text.
-* **Quality in one click**: *Clean lines* (ELK), *Modern style*, *Left to right*, *Tidy* (removes manual directions that harm the layout), and *PNG*.
+* **Quality in one click**: *Style > Modern style*, and in *Layout*: *Clean lines* (ELK), *Left to right* and *Tidy* (removes manual directions that harm the layout). *PNG* exports the image.
+* `/` goes to the quick line, `?` shows all the shortcuts. The editor is in French when VS Code is.
 * **View**: `Ctrl`+wheel to zoom, drag the background to move, `Ctrl+0` to see everything. `Ctrl+Z`, `Ctrl+Y` and `Ctrl+D` undo, redo and duplicate.
 
 Diagrams that include your own files, or a rare library (`awslib20`, `ibm`...), are drawn by the PlantUML of the preview extension. With the setting `plantumlHelpers.engine`, it draws all of them.

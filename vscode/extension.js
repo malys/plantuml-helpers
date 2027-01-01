@@ -292,7 +292,7 @@ async function copyLink() {
     await vscode.env.clipboard.writeText(await linkTo(WEB_EDITOR, document.getText(), path.basename(document.fileName)))
     vscode.window.showInformationMessage('Link copied. Whoever has it can read the whole file.')
 }
-const visualEditor = () => openVisualEditor({ catalog: catalog(), libraries, plantumlEnv, outline: true, brand,
+const visualEditor = () => openVisualEditor({ catalog: catalog(), libraries, plantumlEnv, outline: true, brand, language: vscode.env.language,
     ...(hasEngine() ? { engine: { folder: ENGINE, draws: engineDraws }, themes: JSON.parse(fs.readFileSync(path.join(ENGINE, 'themes.json'), 'utf8')) } : {}) })
 
 let elkWorksWith

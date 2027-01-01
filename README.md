@@ -20,16 +20,20 @@ With Claude Code or Codex, run **Generate or Change Diagram with AI** and descri
 
 The visual editor also runs on <https://malys.github.io/plantuml-helpers/>, with nothing to install. The page draws the diagrams itself, ELK layout included: they stay in the browser, unless you give the address of your own PlantUML server.
 
-* **Server (optional)**: the images are then the ones of your PlantUML. The server must answer in HTTPS and allow other sites (`Access-Control-Allow-Origin`). For ELK it needs the full `plantuml.jar`: the public servers plantuml.com and kroki.io do not have it.
+* **Options > PlantUML server**: optional. The images are then the ones of your PlantUML, and the bar reminds you that diagrams are sent there. The server must answer in HTTPS and allow other sites (`Access-Control-Allow-Origin`). For ELK it needs the full `plantuml.jar`: the public servers plantuml.com and kroki.io do not have it.
 * The ELK layout of the page can place shapes a little differently from the one of `plantuml.jar`.
 * `!include` works for the PlantUML libraries, not for your local files. Outline and AI generation are only in the extension.
 * **Import** draws the files of a project: docker-compose, Kubernetes manifests, SQL (`CREATE TABLE`), OpenAPI or Swagger, and the realms that Keycloak exports or imports. Take several files at once if needed. They stay in the browser, and the values of variables, passwords and secrets never get in the diagram. A realm becomes a global view of all the groups, users, clients and roles, a table of the rights of each group, a table for each client, and the details of the roles.
-* **Copy image** puts the diagram in the clipboard, to paste in a message or a slide. **Copy link** makes an address that holds the whole file: nothing is stored on a server, but whoever has the link can read the diagrams. Some mail and chat programs cut very long links: send the `.puml` file then. A link opens in its own tab and leaves your own diagram alone.
-* Write `Web > API > PostgreSQL, Redis : reads` in the quick line, and use **Icons**, **Beautify**, **Tips**, **My style**, **Show links** and **Present**: they are described in the [extension documentation](./vscode/README.md#fast-and-good-looking).
-* Drag the line between the code and the diagram to resize them, down to the diagram alone. A double-click hides the code or shows it again. **Full screen** shows only the diagram; `Esc` comes back.
+* **Save** writes the PlantUML file, or an SVG or PNG image. **Copy > Image** puts the diagram in the clipboard, to paste in a message or a slide. **Copy > Link** makes an address that holds the whole file: nothing is stored on a server, but whoever has the link can read the diagrams. Some mail and chat programs cut very long links: send the `.puml` file then. A link opens in its own tab and leaves your own diagram alone.
+* On a phone or a tablet: one finger moves the page, two fingers zoom. Tap a shape to select it, then drag it.
+* Drop a file on the page to open it: a PlantUML file, or a docker-compose, Kubernetes, SQL, OpenAPI or Keycloak file.
+* `Ctrl+S` saves the PlantUML file, `/` goes to the quick line, and `?` shows all the shortcuts.
+* The page is in French or in English, after the language of the browser. **Options > Language** changes it. The diagrams that are made for you stay in English.
+* Write `Web > API > PostgreSQL, Redis : reads` in the quick line, and use **Icons**, **Beautify**, **Tips**, **Style > My style**, **Show links** and **Present**: they are described in the [extension documentation](./vscode/README.md#fast-and-good-looking).
+* Drag the line between the code and the diagram to resize them, down to the diagram alone. A double-click hides the code or shows it again. The full screen button, at the top right, shows only the diagram; `Esc` comes back.
 * A file can hold several diagrams: choose one in the list, or place the cursor in its text. **Add diagram** adds one at the end.
 * **Icon** has an **Online** tab: more than 200 000 icons of [Iconify](https://iconify.design). Only the searched words are sent. The chosen icon is written in the diagram, as a sprite, so the file needs nothing else. The licence of its set is shown with each icon.
-* **Theme** gives the diagram one of the themes of PlantUML (`!theme`), in place of the Clean style. **Editor** makes the page light or dark.
+* **Style > Theme** gives the diagram one of the themes of PlantUML (`!theme`), in place of the Clean style. **Options** makes the page light or dark.
 
 ## Diagrams as code in CI
 

@@ -50,7 +50,7 @@ fs.rmSync(site, { recursive: true, force: true })
 writeEngine(path.join(site, 'engine'), [...parts, ...libraries])
 fs.writeFileSync(path.join(site, 'modules.js'), [
     'const MODULES = {}\n',
-    ...shared('core', 'edit', 'lines', 'icons', 'assist', 'imports', 'keycloak', 'visual', 'elk', 'render', 'draw'),
+    ...shared('core', 'edit', 'lines', 'icons', 'assist', 'imports', 'keycloak', 'visual', 'elk', 'render', 'draw', 'words'),
     asModule('./yaml.js', yaml),
     asModule('./highlight.js', read('web/highlight.js')),
     asModule('./snippets/architecture.json', `module.exports = ${read('vscode/snippets/architecture.json')}`),

@@ -14,7 +14,7 @@ body { margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: colu
 button { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 3px 8px; border: 1px solid transparent; border-radius: 4px; cursor: pointer; font: inherit; color: inherit; background: none; white-space: nowrap; }
 button:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.2)); }
 button:disabled { opacity: .4; cursor: default; }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 button.main { color: var(--vscode-button-foreground, #fff); background: var(--vscode-button-background, #0078d4); }
 button.main:hover:not(:disabled) { background: var(--vscode-button-hoverBackground, #026ec1); }
 button[aria-pressed="true"] { border-color: var(--accent); background: var(--vscode-inputOption-activeBackground, rgba(0,120,212,.2)); }
@@ -60,24 +60,38 @@ input, select, textarea { width: 100%; margin-top: 3px; padding: 5px 7px; font: 
 [hidden] { display: none !important; }
 textarea { resize: vertical; min-height: 90px; font-family: var(--vscode-editor-font-family, monospace); }
 .end { display: flex; gap: 6px; justify-content: flex-end; }
-#palette { width: 390px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto; padding: 12px; }
-#palette.wide { width: 470px; height: min(560px, calc(100% - 16px)); }
+#palette { width: 560px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto; padding: 12px; }
+#palette.wide { width: 860px; height: min(680px, calc(100% - 16px)); }
+#palette .close { float: right; margin: -6px -6px 0 0; }
 .tabs { display: flex; flex-wrap: wrap; gap: 3px; margin: 8px 0 4px; }
 .tabs:empty { display: none; }
 #palette h3 { margin: 12px 0 4px; font-size: .85em; font-weight: 600; color: var(--vscode-descriptionForeground, #666); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 3px; }
 .grid button { overflow: hidden; }
 .grid span { overflow: hidden; text-overflow: ellipsis; }
-.grid.tiles { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); }
+.grid.tiles { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .tiles button { flex-direction: column; justify-content: flex-start; gap: 4px; padding: 6px 3px; }
 .tiles span { width: 100%; font-size: .85em; white-space: normal; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.tiles img, .tiles svg { width: 38px; height: 38px; padding: 3px; object-fit: contain; border-radius: 4px; background: #fff; color: #888; }
-#gallery { width: min(760px, calc(100% - 32px)); max-height: 72%; overflow: auto; pointer-events: auto; text-align: left; }
+.tiles img, .tiles svg { width: 44px; height: 44px; padding: 3px; object-fit: contain; border-radius: 4px; background: #fff; color: #888; }
+#gallery { width: min(760px, calc(100% - 32px)); flex: 0 1 auto; min-height: 0; overflow: auto; pointer-events: auto; text-align: left; }
 #gallery .grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 #gallery h3 { margin: 10px 0 2px; font-size: .85em; color: var(--vscode-descriptionForeground, #666); }
 #gallery button { border-color: var(--vscode-widget-border, var(--vscode-panel-border, #ccc)); }
 #quickbar { border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, #ccc)); }
 #quick { flex: 1 1 220px; width: auto; min-width: 140px; margin: 0 4px 0 0; }
+summary { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 3px 8px; border-radius: 4px; cursor: pointer; list-style: none; white-space: nowrap; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; }
+summary:hover, [open] > summary { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.2)); }
+summary svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.menu > div { position: fixed; z-index: 7; display: grid; gap: 2px; min-width: 190px; padding: 5px; border: 1px solid var(--vscode-widget-border, #bbb); border-radius: 6px; color: var(--vscode-editorWidget-foreground, inherit); background: var(--vscode-editorWidget-background, #f8f8f8); box-shadow: 0 4px 16px var(--vscode-widget-shadow, rgba(0,0,0,.3)); }
+.menu label { display: flex; align-items: center; gap: 8px; margin: 2px 0; padding: 0 8px; font-size: 1em; }
+.menu select { flex: 1; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 0 12px; }
+dd { margin: 0; }
+kbd { padding: 1px 5px; font: inherit; border: 1px solid var(--vscode-widget-border, #999); border-radius: 3px; white-space: nowrap; }
+#examples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; max-width: calc(100% - 32px); }
+#blank > div > button:not(.main) { border-color: var(--vscode-widget-border, var(--vscode-panel-border, #ccc)); }
 #tips.some { color: var(--vscode-errorForeground, #a35200); }
 .faded { opacity: .12; }
 #compare { position: absolute; inset: 0; z-index: 6; display: none; flex-direction: column; gap: 10px; padding: 14px; background: var(--vscode-editor-background, #fff); }
@@ -89,13 +103,33 @@ textarea { resize: vertical; min-height: 90px; font-family: var(--vscode-editor-
 .tips li { margin-bottom: 12px; line-height: 1.4; }
 .tips div { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
 .tips button { border-color: var(--vscode-widget-border, #999); }
-#slide { display: none; position: absolute; z-index: 2; right: 14px; bottom: 10px; padding: 3px 10px; border-radius: 12px; color: #fff; background: rgba(0,0,0,.55); }
+#slide { display: none; position: absolute; z-index: 2; right: 14px; bottom: 10px; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 16px; color: #fff; background: rgba(0,0,0,.55); }
 .present .bar, .present #status, .present #error, .present #over, .present #blank { display: none !important; }
-.present #slide { display: block; }
+.present #slide { display: flex; }
 .present #canvas { padding: 12px; background: #fff; cursor: default; }
 .present #paper { box-shadow: none; }
-#blank { position: absolute; inset: 0; display: none; flex-direction: column; gap: 12px; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+#blank { position: absolute; inset: 0; display: none; flex-direction: column; gap: 12px; align-items: center; justify-content: center; text-align: center; padding: 10px 0; pointer-events: none; }
 #blank button { pointer-events: auto; }
+/* Fingers: the canvas handles them itself, and what is pressed is larger. 16px: an iPhone zooms on smaller fields */
+#canvas, .dot { touch-action: none; }
+@media (pointer: coarse) {
+    button, summary { min-height: 38px; padding: 5px 11px; }
+    input, select, textarea, .bar select { min-height: 38px; font-size: 16px; }
+    .dot { width: 30px; height: 30px; min-height: 0; padding: 0; font-size: 18px; }
+    .swatches button, .swatches input { width: 38px; height: 38px; }
+}
+/* A phone: each bar is one line that slides, and the windows take all the room */
+@media (max-width: 480px) {
+    #bar, #quickbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .bar > * { flex: none; }
+    #quick { flex: none; width: 210px; }
+    #tools { max-width: calc(100% - 16px); overflow-x: auto; }
+    #canvas { padding: 8px; }
+    #paper { padding: 10px; }
+    #palette, #palette.wide { position: fixed; inset: 8px !important; width: auto; height: auto; max-width: none; max-height: none; }
+    #compare > div:not(.end) { flex-direction: column; }
+    #status { display: none; }
+}
 </style>
 </head>
 <body>
@@ -105,7 +139,8 @@ textarea { resize: vertical; min-height: 90px; font-family: var(--vscode-editor-
 <div id="stage">
 <div id="progress"></div>
 <div id="canvas"><div id="paper"></div></div>
-<div id="blank"><strong>Empty diagram</strong><button id="first" class="main">Add the first element</button><div id="gallery"></div></div>
+<div id="blank"><strong>Empty diagram</strong><div><button id="first" class="main">Add the first element</button> <button id="bring" title="Draw the files of a project: docker-compose, Kubernetes, SQL, OpenAPI or Keycloak">Import files</button></div>
+<div id="examples"><span>Or write one line at the top, such as:</span></div><div id="drop" hidden>You can also drop a file here.</div><div id="gallery"></div></div>
 <div id="over">
 <div id="hover" class="frame"></div><div id="box" class="frame"></div><div id="target" class="frame"></div>
 <svg id="line"><defs><marker id="tip-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2e8b57"/></marker></defs><line stroke="#2e8b57" stroke-width="2.5" stroke-dasharray="7 4" marker-end="url(#tip-arrow)"/></svg>
@@ -114,13 +149,21 @@ textarea { resize: vertical; min-height: 90px; font-family: var(--vscode-editor-
 <div id="palette" class="pop" role="dialog" aria-label="Add an element"></div>
 <div id="tip"></div>
 </div>
-<div id="slide" role="status"></div>
+<div id="slide"></div>
 <div id="compare" role="dialog" aria-labelledby="compare-title"></div>
 </div>
 <div id="status" role="status"></div>
 <script nonce="NONCE">
 const vscode = acquireVsCodeApi()
 const $ = (id) => document.getElementById(id)
+// The words of another language, from words.js: { English: translated }. visual.js fills them
+const WORDS = {}
+const tr = (text, ...values) => { const found = Object.hasOwn(WORDS, text) ? WORDS[text] : text; return values.length ? found.replace(/\{(\d)\}/g, (_, i) => values[i]) : found }
+if (Object.keys(WORDS).length) document.documentElement.lang = WORDS.lang
+for (const e of document.body.querySelectorAll('*')) {
+    for (const name of ['title', 'placeholder', 'aria-label']) if (e.hasAttribute(name)) e.setAttribute(name, tr(e.getAttribute(name)))
+    for (const node of e.childNodes) if (node.nodeType === Node.TEXT_NODE) node.data = tr(node.data)
+}
 const canvas = $('canvas'), paper = $('paper'), stage = $('stage')
 const TITLES = { label: 'Label', techn: 'Technology', type: 'Type', descr: 'Description', members: 'Members (one per line)', then: 'If yes', else: 'If no', duration: 'Duration', after: 'Starts after', date: 'Date', time: 'Time',
     who: 'Line', state: 'State', note: 'Note', address: 'Address', title: 'Title', value: 'Value', code: 'Text', from: 'From', to: 'To' }
@@ -153,8 +196,8 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const send = (type, more) => vscode.postMessage({ type, ...more })
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e }
 function button(icon, text, title, onclick, more = {}) {
-    const b = el('button', { type: 'button', title, onclick, ...more }, ...(icon ? [art(icon)] : []), ...(text ? [text] : []))
-    if (!text) b.setAttribute('aria-label', title)
+    const b = el('button', { type: 'button', title: tr(title), onclick, ...more }, ...(icon ? [art(icon)] : []), ...(text ? [tr(text)] : []))
+    if (!text) b.setAttribute('aria-label', tr(title))
     return b
 }
 
@@ -212,7 +255,7 @@ function mark(svg) {
         const rank = pair && (count[pair] = (count[pair] ?? -1) + 1)
         const found = between.find(r => r.line === Number(g.dataset.sourceLine)) ?? between[rank]
         if (!found) continue
-        pick(g, { link: { from: found.from, to: found.to, line: found.line } }, `${nameOf(found.from)} to ${nameOf(found.to)}${found.fields.label ? `: ${found.fields.label}` : ''}`)
+        pick(g, { link: { from: found.from, to: found.to, line: found.line } }, `${tr('{0} to {1}', nameOf(found.from), nameOf(found.to))}${found.fields.label ? `: ${found.fields.label}` : ''}`)
         // A thin arrow is hard to click
         for (const shape of g.querySelectorAll('path, line')) {
             const hit = shape.cloneNode()
@@ -295,7 +338,7 @@ function place(pop, r) {
 }
 const isOpen = (id) => $(id).style.display === 'block'
 const DOTS = [[.5, 0], [1, .5], [.5, 1], [0, .5]].map(([x, y]) => {
-    const dot = el('button', { type: 'button', className: 'dot', title: 'Drag to connect', tabIndex: -1 }, '+')
+    const dot = el('button', { type: 'button', className: 'dot', title: tr('Drag to connect'), tabIndex: -1 }, '+')
     dot.at = [x, y]
     dot.onpointerdown = e => {
         e.preventDefault()
@@ -356,7 +399,7 @@ function select(target, tell = true, others = []) {
     const tools = $('tools')
     tools.replaceChildren()
     const paintable = selected?.link ? item.color !== undefined : chosen().some(a => model.elements[a]?.color !== undefined)
-    const wrap = () => canGroup() ? [button('group', also.length ? 'Group' : '', 'Put in a new group (G)', openGroup)] : []
+    const wrap = () => canGroup() ? [button('group', also.length ? 'Group them' : '', 'Put in a new group (G)', openGroup)] : []
     if (also.length) {
         tools.append(...wrap())
     } else if (selected?.alias) {
@@ -378,7 +421,7 @@ function select(target, tell = true, others = []) {
     if (paintable) tools.append(button('color', '', 'Colour', openColors))
     if (selected) tools.append(...(also.length ? [] : [button('text', '', 'Show in the text', () => send('text', selected))]), button('remove', '', 'Delete (Del)', remove))
     if (selected && tell) send('reveal', selected)
-    say(also.length ? `${also.length + 1} elements selected` : !selected ? HELP[model?.steps ? 'steps' : 'shapes'] : item?.fields && selected.step !== undefined ? titleOf(item) : selected.alias ? `${item?.kind ?? ''} ${nameOf(selected.alias)}`.trim() : `${nameOf(selected.link.from)} to ${nameOf(selected.link.to)}`)
+    say(also.length ? tr('{0} elements selected', also.length + 1) : !selected ? tr(HELP[model?.steps ? 'steps' : 'shapes']) : item?.fields && selected.step !== undefined ? titleOf(item) : selected.alias ? `${item?.kind ?? ''} ${nameOf(selected.alias)}`.trim() : tr('{0} to {1}', nameOf(selected.link.from), nameOf(selected.link.to)))
     overlay()
 }
 const act = (type, more) => { closeAll(); send(type, more) }
@@ -395,7 +438,7 @@ function closeAll() {
     overlay()
 }
 const remember = () => { opener ??= document.activeElement === document.body ? null : document.activeElement }
-const labelled = (text, control) => el('label', {}, text, control)
+const labelled = (text, control) => el('label', {}, tr(text), control)
 function choice(options, value) {
     const s = el('select')
     for (const [v, text] of options) s.append(el('option', { value: v, textContent: text }))
@@ -403,7 +446,7 @@ function choice(options, value) {
     return s
 }
 /** Groups an element can go in: not itself, nor what it contains. */
-const groupsFor = (alias) => [['', 'None'], ...Object.entries(model.elements).filter(([a, e]) => {
+const groupsFor = (alias) => [['', tr('None')], ...Object.entries(model.elements).filter(([a, e]) => {
     if (!e.container) return false
     for (let at = a; at; at = model.elements[at]?.parent) if (at === alias) return false
     return true
@@ -417,10 +460,10 @@ function openForm({ title, fields, extra = [], ok, done, at }) {
     form.replaceChildren(el('h2', { id: 'form-title', textContent: title }))
     for (const [name, value] of Object.entries(fields)) {
         const known = model.choices?.[name]
-        inputs[name] = known ? Object.assign(choice([...(name === 'after' ? [['', 'Nothing']] : []), ...known.map(k => [k, k])], value || (name === 'who' ? known[0] : '')), { name }) : el(name === 'members' ? 'textarea' : 'input', { value, name, spellcheck: false })
+        inputs[name] = known ? Object.assign(choice([...(name === 'after' ? [['', tr('Nothing')]] : []), ...known.map(k => [k, k])], value || (name === 'who' ? known[0] : '')), { name }) : el(name === 'members' ? 'textarea' : 'input', { value, name, spellcheck: false })
         form.append(labelled(TITLES[name] ?? name, inputs[name]))
     }
-    form.append(...extra, el('div', { className: 'end' }, button('', 'Cancel', 'Cancel (Esc)', closeAll), el('button', { type: 'submit', className: 'main', textContent: ok })))
+    form.append(...extra, el('div', { className: 'end' }, button('', 'Cancel', 'Cancel (Esc)', closeAll), el('button', { type: 'submit', className: 'main', textContent: tr(ok) })))
     form.onsubmit = e => {
         e.preventDefault()
         const values = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]))
@@ -437,7 +480,7 @@ const canGroup = () => !!model?.palettes.some(p => p.groups.length)
 function openGroup() {
     const aliases = chosen(), kinds = picker('Kind', model.palettes.flatMap(p => p.groups).map(k => [k.kind, k.kind.replace(/_/g, ' ')]))
     kinds.control.selectedIndex = 0
-    openForm({ title: aliases.length > 1 ? `Group ${aliases.length} elements` : `Group ${nameOf(aliases[0])}`, fields: { label: '' }, extra: [kinds], ok: 'Group', at: rectOf(shapeOf(selected)),
+    openForm({ title: aliases.length > 1 ? tr('Group {0} elements', aliases.length) : tr('Group {0}', nameOf(aliases[0])), fields: { label: '' }, extra: [kinds], ok: 'Group them', at: rectOf(shapeOf(selected)),
         done: values => filled(values) ? send('group', { aliases, kind: kinds.control.value, values }) : false })
 }
 /** Soft colours fill shapes, strong ones are for thin arrows. */
@@ -452,10 +495,10 @@ function openColors() {
         b.setAttribute('aria-pressed', String(now === color))
         return b
     }
-    const other = el('input', { type: 'color', title: 'Another colour', value: /^#[0-9a-f]{6}$/.test(now) ? now : '#ffffff', onchange: () => act('color', { ...target, color: other.value }) })
+    const other = el('input', { type: 'color', title: tr('Another colour'), value: /^#[0-9a-f]{6}$/.test(now) ? now : '#ffffff', onchange: () => act('color', { ...target, color: other.value }) })
     other.setAttribute('aria-label', other.title)
     form.onsubmit = e => e.preventDefault()
-    form.replaceChildren(el('h2', { id: 'form-title', textContent: 'Colour' }), el('div', { className: 'swatches' }, ...COLORS.map(swatch), other),
+    form.replaceChildren(el('h2', { id: 'form-title', textContent: tr('Colour') }), el('div', { className: 'swatches' }, ...COLORS.map(swatch), other),
         el('div', { className: 'end' }, button('', 'Cancel', 'Cancel (Esc)', closeAll), button('', 'No colour', 'Back to the usual colour', () => act('color', { ...target, color: '' }))))
     place(form, at)
     overlay()
@@ -468,7 +511,7 @@ function openEdit() {
     if (target.step !== undefined) return openForm({ title: titleOf(item), fields: item.fields, ok: 'Save', at, done: values => filled(values) ? send('step', { ...target, values }) : false })
     if (target.link) {
         const arrow = arrowPicker(item.arrow)
-        return openForm({ extra: [arrow], title: `${nameOf(target.link.from)} to ${nameOf(target.link.to)}`, fields: item.fields, ok: 'Save', at, done: values => send('link', { link: target.link, values, ...(arrow.control.value !== item.arrow ? { arrow: arrow.control.value } : {}) }) })
+        return openForm({ extra: [arrow], title: tr('{0} to {1}', nameOf(target.link.from), nameOf(target.link.to)), fields: item.fields, ok: 'Save', at, done: values => send('link', { link: target.link, values, ...(arrow.control.value !== item.arrow ? { arrow: arrow.control.value } : {}) }) })
     }
     const palette = model.palettes.find(p => [...p.kinds, ...p.groups].some(k => k.kind === item.kind))
     const kinds = palette && !item.implicit && choice((item.container ? palette.groups : palette.kinds).map(k => [k.kind, k.kind.replace(/_/g, ' ')]), item.kind)
@@ -486,7 +529,7 @@ const point = (e) => { const s = stage.getBoundingClientRect(), x = e.clientX - 
 /** Fields of a new element, step or relation: the first one must not be empty. */
 const filled = (values) => !Object.keys(values).length || Object.values(values)[0].trim() !== ''
 const picker = (text, options, value) => labelled(text, choice(options, value)) // .control is the list
-const arrowPicker = (value) => { const all = Object.entries(model.arrows ?? {}); if (value && !model.arrows?.[value]) all.unshift([value, value]); return picker('Arrow', all.map(([v, t]) => [v, v === t || /\w{3}/.test(v) ? t : `${t}   ${v}`]), value ?? all[0]?.[0]) }
+const arrowPicker = (value) => { const all = Object.entries(model.arrows ?? {}).map(([v, name]) => [v, tr(name)]); if (value && !model.arrows?.[value]) all.unshift([value, value]); return picker('Arrow', all.map(([v, t]) => [v, v === t || /\w{3}/.test(v) ? t : `${t}   ${v}`]), value ?? all[0]?.[0]) }
 
 /** Kind of C4 element a service usually is. */
 const guess = (service) => /sql|\bdb|db\b|dynamo|mongo|redis|cache|aurora|\brds|database|spanner|bigtable|firestore|memorystore|storage|\bs3\b/i.test(service) ? 'ContainerDb'
@@ -498,7 +541,7 @@ let searchTimer, show, tab = ''
  * With `icon`, only an icon is chosen, for that element.
  */
 function openPalette({ parent, from, step = selected?.step, icon, at = $('add').isConnected && !model?.empty ? rectOf($('add')) : centre() } = {}) {
-    if (!model?.palettes.length) return say('Elements of this type of diagram are added in the text.')
+    if (!model?.palettes.length) return say(tr('Elements of this type of diagram are added in the text.'))
     remember()
     // In the selected group, or next to the selected element
     const near = from ? { alias: from } : selected
@@ -507,36 +550,36 @@ function openPalette({ parent, from, step = selected?.step, icon, at = $('add').
     const providers = model.providers ?? []
     let current = icon ? tab || model.cloud || providers[0]?.lib : tab || (model.empty ? '' : model.cloud) || '', category = ''
     if (!providers.some(p => p.lib === current)) current = icon ? 'awslib14' : ''
-    search.placeholder = providers.length ? 'Search a shape, a cloud service, a logo, an online icon...' : 'Search'
+    search.placeholder = providers.length ? tr('Search a shape, a cloud service, a logo, an online icon...') : tr('Search')
     search.setAttribute('aria-label', search.placeholder)
     $('form').style.display = $('tools').style.display = 'none'
-    const where = step !== undefined && itemOf({ step }) ? ` after "${titleOf(itemOf({ step }))}"` : parent ? ` in ${nameOf(parent)}` : ''
-    pop.replaceChildren(el('h2', { textContent: icon ? `Icon of ${nameOf(icon)}` : from ? `Add, connected to ${nameOf(from)}` : `Add${where}` }), search, tabs, body)
+    const title = icon ? tr('Icon of {0}', nameOf(icon)) : from ? tr('Add, connected to {0}', nameOf(from)) : step !== undefined && itemOf({ step }) ? tr('Add after "{0}"', titleOf(itemOf({ step }))) : parent ? tr('Add in {0}', nameOf(parent)) : tr('Add')
+    pop.replaceChildren(button('', '\u2715', 'Close (Esc)', closeAll, { className: 'close' }), el('h2', { textContent: title }), search, tabs, body)
 
     const next = ({ kind, fields, values = {}, id, group, name = kind }) => {
         if (icon) return act('icon', { alias: icon, icon: id })
         if (model.steps) {
             const typed = Object.fromEntries(fields.map(f => [f, values[f] ?? '']))
             const add = (values) => filled(values) ? send('addStep', { kind, values, ...(step === undefined ? {} : { step }) }) : false
-            return fields.length ? openForm({ title: `New: ${name}`, fields: typed, ok: 'Add', at, done: add }) : (closeAll(), add({}))
+            return fields.length ? openForm({ title: tr('New: {0}', tr(name)), fields: typed, ok: 'Add', at, done: add }) : (closeAll(), add({}))
         }
         const groups = groupsFor(), inside = picker('Group', groups, parent), arrow = from && Object.keys(model.arrows ?? {}).length > 1 ? arrowPicker() : null, link = el('input', { spellcheck: false })
         // In a C4 diagram, an icon goes on any kind of element
         const kinds = id && !group && model.isC4 ? picker('Kind', model.palettes[0].kinds.map(k => [k.kind, k.kind.replace(/_/g, ' ')]), guess(name)) : null
         openForm({
-            title: `New ${name.replace(/_/g, ' ')}`, fields: Object.fromEntries(fields.map(f => [f, values[f] ?? ''])), ok: 'Add', at,
+            title: tr('New {0}', tr(name.replace(/_/g, ' '))), fields: Object.fromEntries(fields.map(f => [f, values[f] ?? ''])), ok: 'Add', at,
             extra: [...(kinds ? [kinds] : []), ...(groups.length > 1 ? [inside] : []), ...(arrow ? [arrow, labelled('Text on the arrow', link)] : [])],
             done: typed => filled(typed) ? send('add', { kind: kinds ? kinds.control.value : kind, icon: id, group, values: typed, from, ...(arrow ? { arrow: arrow.control.value, link: link.value } : {}), ...(inside.control.value ? { parent: inside.control.value } : {}) }) : false,
         })
     }
-    const section = (title, items, style = '') => items.length ? [el('h3', { textContent: title }), el('div', { className: `grid ${style}` }, ...items)] : []
+    const section = (title, items, style = '') => items.length ? [el('h3', { textContent: tr(title) }), el('div', { className: `grid ${style}` }, ...items)] : []
     const entry = (k, group) => {
         const name = k.kind.replace(/_/g, ' '), b = button(group ? 'group' : model.steps ? 'text' : artOf(k.kind), '', name, () => next({ ...k, group }))
-        b.append(el('span', { textContent: name }))
+        b.append(el('span', { textContent: tr(name) }))
         return b
     }
-    const shapes = (query) => icon ? [] : model.palettes.flatMap(p => [[p.title, p.kinds, false], [`${p.title}: groups`, p.groups, true]].flatMap(([title, kinds, group]) =>
-        section(title, kinds.filter(k => `${k.kind}${group ? ' group' : ''} ${p.title}`.toLowerCase().replace(/_/g, ' ').includes(query)).map(k => entry(k, group)))))
+    const shapes = (query) => icon ? [] : model.palettes.flatMap(p => [[p.title, p.kinds, false], [tr('{0}: groups', tr(p.title)), p.groups, true]].flatMap(([title, kinds, group]) =>
+        section(title, kinds.filter(k => `${k.kind}${group ? ' group' : ''} ${p.title} ${tr(k.kind)} ${tr(p.title)}`.toLowerCase().replace(/_/g, ' ').includes(query)).map(k => entry(k, group)))))
     const tile = (group) => ({ id, name, lib, title, picture }) => {
         const b = button('', '', `${title} (${lib})`, () => next({ id, name, group, fields: ['label', ...(group ? [] : ['techn'])], values: { label: name, techn: name } }))
         const image = picture ? el('img', { src: picture, alt: '' }) : art(group ? 'group' : 'box')
@@ -549,20 +592,20 @@ function openPalette({ parent, from, step = selected?.step, icon, at = $('add').
         clearTimeout(searchTimer)
         for (const t of tabs.children) t.setAttribute('aria-pressed', String(t.dataset.lib === current))
         if (!current) body.replaceChildren(...shapes(query.toLowerCase()))
-        if (current === 'iconify' && !query) return body.replaceChildren(el('p', { textContent: 'Type a word in English, such as "key" or "keycloak". It is sent to iconify.design, your diagram is not.' }))
-        if (current === 'iconify') body.replaceChildren(el('p', { textContent: 'Searching...' }))
+        if (current === 'iconify' && !query) return body.replaceChildren(el('p', { textContent: tr('Type a word in English, such as "key" or "keycloak". It is sent to iconify.design, your diagram is not.') }))
+        if (current === 'iconify') body.replaceChildren(el('p', { textContent: tr('Searching...') }))
         if (current && !query) return send('browse', { lib: current, category })
         if (query && providers.length) searchTimer = setTimeout(() => send('search', { query, lib: current }), current === 'iconify' ? 400 : 120)
-        else if (!body.children.length) body.append(el('p', { textContent: 'Nothing found.' }))
+        else if (!body.children.length) body.append(el('p', { textContent: tr('Nothing found.') }))
     }
     show = ({ asked, icons, groups, shapes: named, categories, note }) => {
         if ((asked.query ?? '') !== search.value.trim() || (asked.lib ?? '') !== current || (asked.category ?? '') !== (asked.query ? '' : category)) return
-        const filter = categories.length ? choice([['', 'Most used'], ...categories.map(c => [c.id, c.title]), ['all', 'Everything']], category) : null
-        if (filter) { filter.setAttribute('aria-label', 'Category'); filter.onchange = () => { category = filter.value; load() } }
+        const filter = categories.length ? choice([['', tr('Most used')], ...categories.map(c => [c.id, c.title]), ['all', tr('Everything')]], category) : null
+        if (filter) { filter.setAttribute('aria-label', tr('Category')); filter.onchange = () => { category = filter.value; load() } }
         body.replaceChildren(...(filter ? [filter] : []), ...(current ? [] : shapes(asked.query.toLowerCase())),
             ...section(asked.query ? 'Icons' : 'Services', icons.map(tile(false)), 'tiles'),
             ...(icon ? [] : section('Groups', [...groups.map(tile(true)), ...named.map(name => { const b = button('group', '', name, () => next({ kind: 'rectangle', group: true, name, fields: ['label'], values: { label: name } })); b.append(el('span', { textContent: name })); return b })])))
-        if (!body.querySelector('button')) body.append(el('p', { textContent: note ?? 'Nothing found.' }))
+        if (!body.querySelector('button')) body.append(el('p', { textContent: note ?? tr('Nothing found.') }))
     }
     if (providers.length) tabs.append(...(icon ? [] : [{ lib: '', title: 'Shapes' }]).concat(providers).map(({ lib, title }) => {
         const b = button('', title, title, () => { current = tab = lib; category = ''; load(); search.focus() })
@@ -593,7 +636,7 @@ function openPalette({ parent, from, step = selected?.step, icon, at = $('add').
 /** Asks the label of a new relation. */
 function openLink(from, to, at, after) {
     const arrow = arrowPicker()
-    openForm({ extra: [arrow], title: `${nameOf(from)} to ${nameOf(to)}`, fields: { label: '', ...(model.isC4 ? { techn: '' } : {}) }, ok: 'Connect', at,
+    openForm({ extra: [arrow], title: tr('{0} to {1}', nameOf(from), nameOf(to)), fields: { label: '', ...(model.isC4 ? { techn: '' } : {}) }, ok: 'Connect', at,
         done: values => send('connect', { from, to, values, arrow: arrow.control.value, ...(after === undefined ? {} : { after }) }) })
 }
 /** Connects without dragging: the next element picked is the end. */
@@ -601,7 +644,7 @@ function link(alias) {
     closeAll()
     linking = alias
     canvas.classList.toggle('linking', !!alias)
-    if (alias) say(`Pick the element to connect ${nameOf(alias)} to. Esc to cancel.`)
+    if (alias) say(tr('Pick the element to connect {0} to. Esc to cancel.', nameOf(alias)))
     overlay()
 }
 
@@ -627,6 +670,8 @@ canvas.addEventListener('pointerdown', e => {
         return target?.alias && openLink(from, target.alias, rectOf(shapeOf(target)))
     }
     const all = chosen(), listed = !!target?.alias && all.includes(target.alias)
+    // A finger moves the page. It only drags what was already selected
+    if (e.pointerType === 'touch' && !listed && !(target && same(target, selected))) { select(target); return start(e, { pan: [canvas.scrollLeft, canvas.scrollTop] }) }
     if (!e.button && target?.alias && all.length && (e.shiftKey || e.ctrlKey || e.metaKey)) {
         const [first, ...others] = listed ? all.filter(a => a !== target.alias) : [target.alias, ...all]
         select(first ? { alias: first } : null, false, others)
@@ -651,25 +696,25 @@ function dropAt(e) {
     if (drag.step !== undefined) {
         const to = itemOf(over), item = itemOf(drag)
         if (!to || (to.line >= item.line && to.line <= item.end)) return
-        return { g: shapeOf(over), text: `Move ${model.tree ? 'under' : 'after'} ${titleOf(to)}`, run: () => send('step', { step: drag0, change: 'move', target: to.line }) }
+        return { g: shapeOf(over), text: model.tree ? tr('Move under {0}', titleOf(to)) : tr('Move after {0}', titleOf(to)), run: () => send('step', { step: drag0, change: 'move', target: to.line }) }
     }
     if (over?.link) return dropAtBackground(e)
     if (!over) return dropAtBackground(e)
-    if (over.alias === alias) return dot && model.type !== 'DESCRIPTION' ? { g, text: 'Connect to itself', run: () => openLink(alias, alias, point(e)) } : undefined
+    if (over.alias === alias) return dot && model.type !== 'DESCRIPTION' ? { g, text: tr('Connect to itself'), run: () => openLink(alias, alias, point(e)) } : undefined
     const group = model?.elements[over.alias]?.container
     if (group && !dot) {
         if (aliases.every(a => itemOf({ alias: a })?.parent === over.alias)) return
-        return { g, text: `Move into ${nameOf(over.alias)}`, run: () => send('move', { aliases, parent: over.alias }) }
+        return { g, text: tr('Move into {0}', nameOf(over.alias)), run: () => send('move', { aliases, parent: over.alias }) }
     }
     // In the empty part of the group both are in, a dot makes a new element there
-    if (group && itemOf({ alias })?.parent === over.alias) return { text: 'New connected element', run: () => openPalette({ from: alias, parent: over.alias, at: point(e) }) }
-    return { g: shapeOf(over), text: `Connect to ${nameOf(over.alias)}`, run: () => openLink(alias, over.alias, point(e), after) }
+    if (group && itemOf({ alias })?.parent === over.alias) return { text: tr('New connected element'), run: () => openPalette({ from: alias, parent: over.alias, at: point(e) }) }
+    return { g: shapeOf(over), text: tr('Connect to {0}', nameOf(over.alias)), run: () => openLink(alias, over.alias, point(e), after) }
 }
 function dropAtBackground(e) {
     const { alias, aliases = [alias], dot } = drag
-    if (dot) return { text: 'New connected element', run: () => openPalette({ from: alias, at: point(e) }) }
+    if (dot) return { text: tr('New connected element'), run: () => openPalette({ from: alias, at: point(e) }) }
     const parent = aliases.map(a => itemOf({ alias: a })?.parent).find(Boolean)
-    return parent ? { text: `Take out of ${nameOf(parent)}`, run: () => send('move', { aliases }) } : undefined
+    return parent ? { text: tr('Take out of {0}', nameOf(parent)), run: () => send('move', { aliases }) } : undefined
 }
 window.addEventListener('pointermove', e => {
     if (!drag) {
@@ -712,6 +757,31 @@ window.addEventListener('pointerup', e => {
     drop?.run()
 })
 window.addEventListener('pointercancel', stop)
+// Two fingers zoom, and move at the same time. They come before the other listeners
+const fingers = new Map()
+let pinch = null
+const spread = () => { const [a, b] = [...fingers.values()]; return { size: Math.hypot(a.x - b.x, a.y - b.y) || 1, clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 } }
+stage.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch' || !canvas.contains(e.target)) return
+    if (e.isPrimary) fingers.clear()
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (fingers.size < 2) return
+    e.stopPropagation()
+    stop()
+    pinch = { ...spread(), zoom }
+}, true)
+window.addEventListener('pointermove', e => {
+    if (!fingers.has(e.pointerId)) return
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (!pinch) return
+    e.stopImmediatePropagation()
+    if (fingers.size !== 2) return
+    const now = spread()
+    canvas.scrollBy(pinch.clientX - now.clientX, pinch.clientY - now.clientY)
+    setZoom(pinch.zoom * now.size / pinch.size, now)
+    Object.assign(pinch, { clientX: now.clientX, clientY: now.clientY })
+}, true)
+for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, e => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = null }, true)
 canvas.addEventListener('dblclick', e => {
     if (presenting) return
     const target = targetOf(pickAt(e.clientX, e.clientY))
@@ -748,7 +818,7 @@ function fit() {
     if (!svg) return overlay()
     const [w, h] = sizeOf(svg)
     // Not larger than life: a small diagram stays sharp and readable
-    const [most, edge] = presenting ? [3, 56] : [1.25, 112]
+    const [most, edge] = presenting ? [3, 56] : [1.25, innerWidth <= 480 ? 36 : 112] // the margins of the style
     setZoom(Math.min(most, (canvas.clientWidth - edge) / w, (canvas.clientHeight - edge) / h))
     fitted = true
 }
@@ -762,14 +832,18 @@ canvas.addEventListener('wheel', e => {
 
 window.addEventListener('keydown', e => {
     const typing = e.target.closest?.('input, textarea, select'), key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey
+    if (ctrl && key === 's' && !e.altKey && !e.shiftKey) { e.preventDefault(); return send('save') }
     if (presenting) {
-        const step = /^(?:ArrowRight|ArrowDown|PageDown| |Enter)$/.test(e.key) ? 1 : /^(?:ArrowLeft|ArrowUp|PageUp|Backspace)$/.test(e.key) ? -1 : 0, next = $('list').selectedIndex + step
+        if (/^(?: |Enter)$/.test(e.key) && $('slide').contains(e.target)) return // the button does it
+        const step = /^(?:ArrowRight|ArrowDown|PageDown| |Enter)$/.test(e.key) ? 1 : /^(?:ArrowLeft|ArrowUp|PageUp|Backspace)$/.test(e.key) ? -1 : 0
         if (e.key === 'Escape') selected ? select(null) : present(false)
-        else if (step && $('list').options[next]) { e.preventDefault(); send('go', { rank: next }) }
+        else if (step) { e.preventDefault(); turnTo(step) }
         return
     }
     // What is behind the two images cannot be changed meanwhile
     if ($('compare').style.display === 'flex') return e.key === 'Escape' ? closeCompare() : undefined
+    const opened = document.querySelector('.menu[open]')
+    if (e.key === 'Escape' && opened) { closeMenus(); return opened.firstElementChild.focus() }
     if (e.key === 'Escape') {
         if (drag) stop()
         else if (linking) { link(null); select(selected, false) }
@@ -783,8 +857,8 @@ window.addEventListener('keydown', e => {
         if (e.key === 'Enter' && ctrl && e.target.matches('textarea')) $('form').requestSubmit()
         return
     }
-    const run = (f) => { e.preventDefault(); f() }
-    const free = !e.target.closest?.('button, .pop')
+    const run = (f) => { e.preventDefault(); closeMenus(); f() }
+    const free = !e.target.closest?.('button, summary, .pop')
     if (ctrl && (key === 'y' || (key === 'z' && e.shiftKey))) run(() => act('redo'))
     else if (ctrl && key === 'z') run(() => act('undo'))
     else if (ctrl && key === 'd' && selected?.alias) run(() => act('duplicate', selected))
@@ -792,6 +866,7 @@ window.addEventListener('keydown', e => {
     else if (ctrl && (key === '+' || key === '=')) run(() => setZoom(zoom * 1.2))
     else if (ctrl && key === '-') run(() => setZoom(zoom / 1.2))
     else if (ctrl && key === '0') run(fit)
+    else if (/^[/?]$/.test(e.key) && !ctrl && !e.altKey) run(() => shortcut(e.key))
     else if (ctrl || e.altKey) return
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) run(remove)
     else if (e.key === 'Enter' && free) {
@@ -809,16 +884,34 @@ window.addEventListener('keydown', e => {
 
 const gap = () => el('span', { className: 'gap' })
 const command = (name) => () => act('command', { name })
-const pick = (id, title, onchange) => { const s = el('select', { id, title, onchange }); s.setAttribute('aria-label', title); return s }
+const pick = (id, title, onchange) => { const s = el('select', { id, title: tr(title), onchange }); s.setAttribute('aria-label', tr(title)); return s }
+/** A button that shows others. They are placed in the window: on a phone, the bar slides and cuts what goes out of it. */
+function menu(id, icon, text, title, ...items) {
+    const head = el('summary', { title: tr(title) }, art(icon), tr(text)), list = el('div', {}, ...items), all = el('details', { id, className: 'menu' }, head, list)
+    all.setAttribute('name', 'menu') // one open at a time
+    all.ontoggle = () => {
+        const { left, bottom } = head.getBoundingClientRect()
+        if (all.open) Object.assign(list.style, { left: `${Math.max(8, Math.min(left, innerWidth - list.offsetWidth - 8))}px`, top: `${bottom + 4}px` })
+    }
+    // Before the action, which may come back to what had the focus
+    list.addEventListener('click', e => { if (e.target.closest('button')) { all.open = false; head.focus() } }, true)
+    return all
+}
+const closeMenus = (but) => { for (const open of document.querySelectorAll('.menu[open]')) if (!open.contains(but)) open.open = false }
+document.addEventListener('pointerdown', e => closeMenus(e.target), true)
+window.addEventListener('blur', () => closeMenus())
 $('bar').append(
     pick('list', 'Diagram of the file', () => send('go', { rank: Number($('list').value) })), button('', 'Add diagram', 'Add a diagram to this file', () => send('more'), { id: 'more' }), gap(),
     button('add', 'Add', 'Add an element (A)', () => openPalette(), { id: 'add', className: 'main' }), gap(),
     button('undo', '', 'Undo (Ctrl+Z)', () => act('undo'), { id: 'undo' }), button('redo', '', 'Redo (Ctrl+Y)', () => act('redo'), { id: 'redo' }), gap(),
-    button('elk', 'Clean lines', 'Right-angle lines that avoid the shapes (ELK layout)', command('elk'), { id: 'elk' }),
-    button('style', 'Modern style', 'Modern colours and rounded shapes', command('style'), { id: 'style' }),
-    button('across', 'Left to right', 'Draw from left to right instead of top to bottom', () => act('across'), { id: 'across' }),
-    button('tidy', 'Tidy', 'Remove manual directions and hidden links: the automatic layout is usually better', command('tidy'), { id: 'tidy' }),
-    pick('theme', 'Theme of the diagram', () => act('theme', { name: $('theme').value })), el('span', { className: 'push' }),
+    menu('looks', 'style', 'Style', 'Colours, theme and font of the diagram',
+        button('style', 'Modern style', 'Modern colours and rounded shapes', command('style'), { id: 'style' }),
+        button('color', 'My style...', 'Your colour, font and logo, for every diagram', openBrand, { id: 'brand' }),
+        labelled('Theme', pick('theme', 'Theme of the diagram', () => act('theme', { name: $('theme').value })))),
+    menu('layout', 'elk', 'Layout', 'Where the shapes and the arrows go',
+        button('elk', 'Clean lines', 'Right-angle lines that avoid the shapes (ELK layout)', command('elk'), { id: 'elk' }),
+        button('across', 'Left to right', 'Draw from left to right instead of top to bottom', () => act('across'), { id: 'across' }),
+        button('tidy', 'Tidy', 'Remove manual directions and hidden links: the automatic layout is usually better', command('tidy'), { id: 'tidy' })), el('span', { className: 'push' }),
     button('out', '', 'Zoom out (Ctrl+-)', () => setZoom(zoom / 1.2), { id: 'out' }), button('', '100%', 'Actual size', () => setZoom(1), { id: 'level' }), button('in', '', 'Zoom in (Ctrl++)', () => setZoom(zoom * 1.2), { id: 'in' }),
     button('fit', 'Fit', 'Show the whole diagram (Ctrl+0)', fit, { id: 'fit' }), gap(),
     button('copy', 'Copy image', 'Copy the diagram as an image, to paste it in a message or a slide', null, { id: 'copy', hidden: true }), button('png', 'PNG', 'Export as PNG', command('png'), { id: 'png' }),
@@ -830,9 +923,10 @@ $('quickbar').append(
     button('image', 'Icons', 'Give the known products their icon and their shape: PostgreSQL, Kafka, S3...', () => act('icons'), { id: 'icons' }),
     button('magic', 'Beautify', 'Clean lines, modern style, icons, title and legend in one go. You see the result before it is applied', () => act('beautify'), { id: 'beautify', className: 'main' }),
     button('tips', 'Tips', 'What would make this diagram easier to read', openTips, { id: 'tips' }),
-    button('color', 'My style', 'Your colour, font and logo, for every diagram', openBrand, { id: 'brand' }), gap(),
+    gap(),
     button('light', 'Show links', 'Click an element to see only its links (F)', light, { id: 'light' }),
     button('screen', 'Present', 'Full screen, one diagram after the other with the arrow keys. Esc comes back', () => present(true), { id: 'present' }),
+    button('', '?', 'Keyboard shortcuts (?)', openKeys, { id: 'keys' }),
 )
 function writeQuick() {
     const text = $('quick').value.trim()
@@ -844,12 +938,21 @@ function light() {
     lit = !lit
     $('light').setAttribute('aria-pressed', String(lit))
     overlay()
-    if (lit && !selected) say('Click an element to see its links.')
+    if (lit && !selected) say(tr('Click an element to see its links.'))
 }
 
 /* ---- Presentation ---- */
 
-const showSlide = () => { const { options, selectedIndex: i } = $('list'); $('slide').textContent = options.length > 1 ? `${options[i]?.textContent ?? ''}   ${i + 1}/${options.length}` : ''; $('slide').hidden = options.length < 2 }
+/** The next diagram, or the one before. */
+const turnTo = (step) => { const next = $('list').selectedIndex + step; if ($('list').options[next]) send('go', { rank: next }) }
+// Buttons too: a phone has no arrow keys, and no Esc
+const slideName = el('span', { role: 'status' }), turns = [['\u2039', 'Previous diagram', -1], ['\u203a', 'Next diagram', 1]].map(([sign, title, step]) => button('', sign, title, () => turnTo(step)))
+$('slide').append(turns[0], slideName, turns[1], button('', '\u2715', 'End of the presentation (Esc)', () => present(false)))
+function showSlide() {
+    const { options, selectedIndex: i } = $('list')
+    slideName.textContent = options.length > 1 ? `${options[i]?.textContent ?? ''}   ${i + 1}/${options.length}` : ''
+    turns.forEach((b, k) => { b.hidden = options.length < 2; b.disabled = !options[i + (k ? 1 : -1)] })
+}
 /** `tell` is false when the host says it: the person left the full screen with Esc. */
 function present(on, tell = true) {
     if (presenting === on) return
@@ -868,12 +971,35 @@ function present(on, tell = true) {
 
 const closeCompare = () => { $('compare').style.display = 'none'; canvas.focus({ preventScroll: true }) }
 function compare({ image, done }) {
-    const picture = (title, svg) => el('figure', {}, el('figcaption', { textContent: title }), el('img', { alt: title, src: `data:image/svg+xml,${encodeURIComponent(svg)}` }))
+    const picture = (title, svg) => el('figure', {}, el('figcaption', { textContent: tr(title) }), el('img', { alt: tr(title), src: `data:image/svg+xml,${encodeURIComponent(svg)}` }))
     const ok = button('', 'Apply', 'Change the diagram. Undo brings it back', () => { closeCompare(); send('accept') }, { className: 'main' })
-    $('compare').replaceChildren(el('h2', { id: 'compare-title', textContent: `Beautify: ${done.join(', ')}` }), el('div', {}, picture('Before', drawn), picture('After', image)),
+    $('compare').replaceChildren(el('h2', { id: 'compare-title', textContent: tr('Beautify: {0}', done.map(what => what.replace(/^(\d+ )?(.*)$/, (_, count = '', rest) => count + tr(rest))).join(', ')) }), el('div', {}, picture('Before', drawn), picture('After', image)),
         el('div', { className: 'end' }, button('', 'Keep mine', 'Change nothing (Esc)', closeCompare), ok))
     $('compare').style.display = 'flex'
     ok.focus()
+}
+
+/* ---- Shortcuts ---- */
+
+const KEYS = [['/', 'Write a line of shapes and arrows'], ['A', 'Add an element'], ['Enter', 'Edit'], ['C', 'Connect'], ['G', 'Group them'], ['R', 'Reverse the arrow'], ['F', 'Show links'], ['Del', 'Delete'], ['Ctrl+D', 'Duplicate'],
+    ['Ctrl+A', 'Select all'], ['Ctrl+Z / Ctrl+Y', 'Undo / Redo'], ['Ctrl+S', 'Save the file'], ['Ctrl+0 / + / -', 'Whole diagram / Zoom in / Zoom out'], ['Esc', 'Close, or select nothing'], ['?', 'This list']]
+function openKeys() {
+    const form = $('form')
+    remember()
+    $('palette').style.display = $('tools').style.display = 'none'
+    form.onsubmit = e => e.preventDefault()
+    form.replaceChildren(el('h2', { id: 'form-title', textContent: tr('Keyboard shortcuts') }), el('dl', {}, ...KEYS.flatMap(([keys, what]) => [el('dt', {}, el('kbd', { textContent: tr(keys) })), el('dd', { textContent: tr(what) })])),
+        el('div', { className: 'end' }, button('', 'Close', 'Close (Esc)', closeAll)))
+    place(form, rectOf($('keys')))
+    overlay()
+    form.querySelector('button').focus()
+}
+/** `/` and `?`, also when they are pressed in the page around this one. */
+function shortcut(key) {
+    if (presenting || $('compare').style.display === 'flex') return
+    if (key === '?') openKeys()
+    else if ($('quick').disabled) say(tr('This type of diagram has no quick line: use Add.'))
+    else { closeAll(); $('quick').focus() }
 }
 
 /* ---- Tips ---- */
@@ -887,16 +1013,16 @@ function advice() {
         // Without groups: the element with the most neighbours that nobody else uses
         const count = (a) => links.filter(r => r.from === a || r.to === a).length, hub = leaves.reduce((best, a) => count(a) > count(best) ? a : best, leaves[0])
         const around = [...new Set(links.flatMap(r => r.from === hub ? [r.to] : r.to === hub ? [r.from] : []))].filter(a => leaves.includes(a) && a !== hub && count(a) === 1)
-        tip(`${leaves.length} shapes on one page: a reader follows about 25.`, model.groups > 1 ? ['One diagram for each group', () => act('split')] : ['Group some of them', () => { closeAll(); select({ alias: hub }, false, around); openGroup() }])
+        tip(tr('{0} shapes on one page: a reader follows about 25.', leaves.length), model.groups > 1 ? ['One diagram for each group', () => act('split')] : ['Group some of them', () => { closeAll(); select({ alias: hub }, false, around); openGroup() }])
     }
     const mute = boxes ? links.filter(r => !r.fields.label) : []
-    if (mute.length) tip(`${mute.length} ${mute.length === 1 ? 'arrow does' : 'arrows do'} not say what ${mute.length === 1 ? 'it means' : 'they mean'}.`, ['Write the texts', () => openLabels(mute)])
+    if (mute.length) tip(mute.length === 1 ? tr('1 arrow does not say what it means.') : tr('{0} arrows do not say what they mean.', mute.length), ['Write the texts', () => openLabels(mute)])
     const colors = new Set([...all.map(([, e]) => e.color), ...links.map(r => r.color)].filter(Boolean).map(c => c.toLowerCase()))
-    if (colors.size > 5) tip(`${colors.size} colours chosen by hand: more than 5 lose their meaning.`, ['Remove these colours', () => act('plain')])
+    if (colors.size > 5) tip(tr('{0} colours chosen by hand: more than 5 lose their meaning.', colors.size), ['Remove these colours', () => act('plain')])
     const alone = /^(?:DESCRIPTION|CLASS|STATE)$/.test(model.type) && links.length ? leaves.filter(alias => { for (let a = alias; a; a = model.elements[a]?.parent) if (linked.has(a)) return false; return true }) : []
-    if (alone.length) tip(`Linked to nothing: ${alone.slice(0, 5).map(nameOf).join(', ')}${alone.length > 5 ? `, +${alone.length - 5} more` : ''}.`, ['Connect', () => { closeAll(); select({ alias: alone[0] }); link(alone[0]) }], ['Delete', () => act('remove', { aliases: alone })])
-    if (boxes && !model.elk && !model.across && links.length > 15) tip(`${links.length} arrows: right-angle lines cross less.`, ['Clean lines', command('elk')])
-    if (!model.title) tip('No title: alone in a document, the diagram does not say what it shows.', ['Write a title', () => openForm({ title: 'Title', fields: { title: '' }, ok: 'Save', at: rectOf($('tips')), done: values => filled(values) ? send('title', values) : false })])
+    if (alone.length) tip(tr('Linked to nothing: {0}.', `${alone.slice(0, 5).map(nameOf).join(', ')}${alone.length > 5 ? `, +${alone.length - 5}` : ''}`), ['Connect', () => { closeAll(); select({ alias: alone[0] }); link(alone[0]) }], ['Delete', () => act('remove', { aliases: alone })])
+    if (boxes && !model.elk && !model.across && links.length > 15) tip(tr('{0} arrows: right-angle lines cross less.', links.length), ['Clean lines', command('elk')])
+    if (!model.title) tip(tr('No title: alone in a document, the diagram does not say what it shows.'), ['Write a title', () => openForm({ title: tr('Title'), fields: { title: '' }, ok: 'Save', at: rectOf($('tips')), done: values => filled(values) ? send('title', values) : false })])
     return tips
 }
 function openTips() {
@@ -904,7 +1030,7 @@ function openTips() {
     remember()
     $('palette').style.display = $('tools').style.display = 'none'
     form.onsubmit = e => e.preventDefault()
-    form.replaceChildren(el('h2', { id: 'form-title', textContent: tips.length ? 'Easier to read' : 'Nothing to improve' }), el('ul', { className: 'tips' }, ...tips.map(({ text, fixes }) => el('li', {}, text, el('div', {}, ...fixes.map(([title, run]) => button('', title, title, run)))))),
+    form.replaceChildren(el('h2', { id: 'form-title', textContent: tips.length ? tr('Easier to read') : tr('Nothing to improve') }), el('ul', { className: 'tips' }, ...tips.map(({ text, fixes }) => el('li', {}, text, el('div', {}, ...fixes.map(([title, run]) => button('', title, title, run)))))),
         el('div', { className: 'end' }, button('', 'Close', 'Close (Esc)', closeAll)))
     place(form, rectOf($('tips')))
     overlay()
@@ -913,8 +1039,8 @@ function openTips() {
 /** The texts of the arrows without any, all at once. */
 function openLabels(links) {
     const some = links.slice(0, 12), fields = {}, lines = new Map()
-    for (const r of some) { const pair = `${nameOf(r.from)} to ${nameOf(r.to)}`, name = pair in fields ? `${pair} (line ${r.line + 1})` : pair; fields[name] = ''; lines.set(name, r) }
-    openForm({ title: links.length > some.length ? `Texts of the first ${some.length} arrows` : 'Texts of the arrows', fields, ok: 'Save', at: rectOf($('tips')),
+    for (const r of some) { const pair = tr('{0} to {1}', nameOf(r.from), nameOf(r.to)), name = pair in fields ? tr('{0} (line {1})', pair, r.line + 1) : pair; fields[name] = ''; lines.set(name, r) }
+    openForm({ title: links.length > some.length ? tr('Texts of the first {0} arrows', some.length) : tr('Texts of the arrows'), fields, ok: 'Save', at: rectOf($('tips')),
         done: values => send('labels', { labels: Object.entries(values).map(([name, label]) => ({ from: lines.get(name).from, to: lines.get(name).to, line: lines.get(name).line, label })) }) })
 }
 
@@ -930,24 +1056,24 @@ async function readLogo(file) {
     return paint.toDataURL('image/png')
 }
 function openBrand() {
-    const form = $('form'), color = el('input', { type: 'color', name: 'color', value: brand?.color ?? '#2563eb' }), font = el('input', { name: 'font', value: brand?.font ?? '', placeholder: 'Usual font, such as Arial', spellcheck: false })
+    const form = $('form'), color = el('input', { type: 'color', name: 'color', value: brand?.color ?? '#2563eb' }), font = el('input', { name: 'font', value: brand?.font ?? '', placeholder: tr('Usual font, such as Arial'), spellcheck: false })
     const file = el('input', { type: 'file', name: 'logo', accept: 'image/*' }), note = el('p', { role: 'status' })
     let logo = brand?.logo ?? ''
     const shown = el('img', { alt: 'Logo', src: logo, hidden: !logo }), drop = button('', 'No logo', 'Remove the logo', () => { logo = file.value = ''; shown.hidden = drop.hidden = true }, { hidden: !logo })
     file.onchange = async () => {
         if (!file.files[0]) return
-        try { logo = shown.src = await readLogo(file.files[0]); shown.hidden = drop.hidden = false; note.textContent = '' } catch { note.textContent = 'This picture cannot be read.' }
+        try { logo = shown.src = await readLogo(file.files[0]); shown.hidden = drop.hidden = false; note.textContent = '' } catch { note.textContent = tr('This picture cannot be read.') }
     }
     remember()
     $('palette').style.display = $('tools').style.display = 'none'
     form.onsubmit = e => {
         e.preventDefault()
-        if (font.value.trim() && !/^[\p{L}\d _-]{1,40}$/u.test(font.value.trim())) return void (note.textContent = 'The name of a font has letters, digits and spaces only.')
+        if (font.value.trim() && !/^[\p{L}\d _-]{1,40}$/u.test(font.value.trim())) return void (note.textContent = tr('The name of a font has letters, digits and spaces only.'))
         act('brand', { brand: { color: color.value, font: font.value.trim(), logo } })
     }
-    form.replaceChildren(el('h2', { id: 'form-title', textContent: 'My style, for every diagram' }), labelled('Main colour', color), labelled('Font', font), labelled('Logo', file), shown, drop, note,
-        el('div', { className: 'end' }, button('', 'Cancel', 'Cancel (Esc)', closeAll), ...(brand ? [button('', 'Remove', 'Forget this style, and remove it from this file', () => act('brand', { brand: null }))] : []), el('button', { type: 'submit', className: 'main', textContent: 'Apply to this file' })))
-    place(form, rectOf($('brand')))
+    form.replaceChildren(el('h2', { id: 'form-title', textContent: tr('My style, for every diagram') }), labelled('Main colour', color), labelled('Font', font), labelled('Logo', file), shown, drop, note,
+        el('div', { className: 'end' }, button('', 'Cancel', 'Cancel (Esc)', closeAll), ...(brand ? [button('', 'Remove', 'Forget this style, and remove it from this file', () => act('brand', { brand: null }))] : []), el('button', { type: 'submit', className: 'main', textContent: tr('Apply to this file') })))
+    place(form, rectOf($('looks')))
     overlay()
     color.focus()
 }
@@ -959,21 +1085,25 @@ function showFile({ titles, rank, theme, themes, outline, brand: mine }) {
     $('list').replaceChildren(...titles.map((title, i) => new Option(title, i)))
     $('list').value = rank
     $('list').hidden = titles.length < 2
-    $('theme').replaceChildren(new Option('Default theme', ''), ...[...new Set([...themes, theme])].filter(Boolean).map(name => new Option(name, name)))
+    $('theme').replaceChildren(new Option(tr('Default theme'), ''), ...[...new Set([...themes, theme])].filter(Boolean).map(name => new Option(name, name)))
     $('theme').value = theme
-    $('theme').hidden = !themes.length
+    $('theme').parentElement.hidden = !themes.length
     $('theme').disabled = !titles.length
     // The web page, which has no Outline, has its own buttons to export
+    $('drop').hidden = outline
     $('png').hidden = $('from').hidden = $('send').hidden = $('link').hidden = !outline
     showSlide()
 }
 $('first').onclick = () => openPalette()
+$('bring').onclick = command('import')
+$('examples').append(...['Web > API > PostgreSQL, Redis : reads', 'Customer > Shop : orders', 'GitHub > Jenkins > Docker > Kubernetes'].map(text => button('', text, 'Draw this line', () => act('quick', { text: tr(text) }))))
 $('back').onclick = () => act('undo')
 
 window.addEventListener('message', ({ data }) => {
     if (data.draw) return // for the engine, see page.js
     if (data.file) return showFile(data.file)
     if (data.proposal) return compare(data.proposal)
+    if (data.shortcut) return shortcut(data.shortcut)
     if (data.present !== undefined) return present(data.present, false)
     if (data.asked) return isOpen('palette') && show?.(data)
     if (data.pictures) {
@@ -1010,9 +1140,9 @@ window.addEventListener('message', ({ data }) => {
     $('icons').disabled = model?.type !== 'DESCRIPTION' || !!model.empty
     $('beautify').disabled = $('copy').disabled = !data.svg
     const tips = advice().length
-    $('tips').lastChild.textContent = tips ? `Tips ${tips}` : 'Tips'
+    $('tips').lastChild.textContent = tips ? `${tr('Tips')} ${tips}` : tr('Tips')
     $('tips').classList.toggle('some', !!tips)
-    if (data.image) { paper.replaceChildren(el('img', { src: data.image, alt: 'Diagram' })); return select(null, false) }
+    if (data.image) { paper.replaceChildren(el('img', { src: data.image, alt: tr('Diagram') })); return select(null, false) }
     if (!data.svg) return data.error ? overlay() : select(null, false)
     const parsed = new DOMParser().parseFromString(data.svg, 'image/svg+xml')
     if (parsed.documentElement.nodeName !== 'svg') return
@@ -1037,13 +1167,14 @@ window.addEventListener('message', ({ data }) => {
 function gallery() {
     const groups = {}
     for (const t of model?.templates ?? []) (groups[t.title.split(' - ')[0]] ??= []).push(t)
-    $('gallery').replaceChildren(...Object.entries(groups).flatMap(([title, all]) => [el('h3', { textContent: title }), el('div', { className: 'grid' }, ...all.map(t => {
+    $('gallery').replaceChildren(...Object.entries(groups).flatMap(([title, all]) => [el('h3', { textContent: tr(title) }), el('div', { className: 'grid' }, ...all.map(t => {
         const b = button('', '', t.description, () => act('template', { name: t.name }))
-        b.append(el('span', { textContent: t.title.split(' - ').slice(1).join(' - ') }))
+        b.append(el('span', { textContent: tr(t.title.split(' - ').slice(1).join(' - ')) }))
         return b
     }))]))
     $('gallery').style.display = model?.templates ? '' : 'none'
-    $('first').previousElementSibling.textContent = model?.templates ? 'Empty diagram: add an element, or start from a template' : 'Empty diagram'
+    $('examples').hidden = !model?.quick
+    $('blank').firstElementChild.textContent = model?.templates ? tr('Empty diagram: add an element, or start from a template') : tr('Empty diagram')
 }
 canvas.tabIndex = -1
 select(null)

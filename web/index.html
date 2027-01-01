@@ -11,14 +11,27 @@
 body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; font: 13px system-ui, sans-serif; color: #222; background: #fff; }
 header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; background: #f3f3f3; border-bottom: 1px solid #ccc; }
 h1 { margin: 0 8px 0 0; font-size: 14px; }
-button, input, select { min-height: 28px; padding: 3px 9px; font: inherit; color: inherit; border: 1px solid #999; border-radius: 4px; background: #fff; }
-button { cursor: pointer; }
-button:hover { background: #e8e8e8; }
+button, input, select, summary { min-height: 28px; padding: 3px 9px; font: inherit; color: inherit; border: 1px solid #999; border-radius: 4px; background: #fff; }
+button, summary { cursor: pointer; }
+button:hover, summary:hover { background: #e8e8e8; }
 :focus-visible { outline: 2px solid #0078d4; outline-offset: -1px; }
+summary { display: flex; align-items: center; gap: 5px; list-style: none; user-select: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; }
+.menu > div { position: fixed; z-index: 2; display: grid; max-width: calc(100vw - 16px); padding: 4px; background: #fff; border: 1px solid #999; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.menu div button { display: flex; justify-content: space-between; align-items: baseline; gap: 18px; border-color: transparent; background: none; text-align: left; white-space: nowrap; }
+.menu div button:hover { background: #e8e8e8; }
+small { color: #555; }
+.last > div { gap: 10px; padding: 12px; }
+.last label { justify-content: space-between; }
 label { display: inline-flex; gap: 5px; align-items: center; }
 #server { width: 230px; }
-#privacy { color: #555; }
-header a { margin-left: auto; color: #0060ad; }
+#privacy { flex: 1; color: #555; }
+header a { color: #0060ad; }
+.icon { display: inline-flex; align-items: center; }
+/* At the right, also when the bar takes two lines. An iPhone has no full screen */
+.icon, .icon[hidden] + .last { margin-left: auto; }
+.icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 main { flex: 1; min-height: 0; display: flex; }
 #code { position: relative; flex: none; width: var(--code, 34%); overflow: hidden; }
 #split { flex: none; width: 7px; cursor: col-resize; touch-action: none; background: #ccc; }
@@ -45,9 +58,11 @@ main { flex: 1; min-height: 0; display: flex; }
 .dark header { background: #2a2a2b; }
 .dark header { border-color: #4d4d4d; }
 .dark #split:not(:hover, :focus-visible) { background: #4d4d4d; }
-.dark :is(button, input, select) { background: #3a3a3b; border-color: #6b6b6b; }
-.dark button:hover { background: #4a4a4b; }
-.dark #privacy { color: #a6a6a6; }
+.dark :is(button, input, select, summary) { background: #3a3a3b; border-color: #6b6b6b; }
+.dark .menu > div { background: #2a2a2b; border-color: #6b6b6b; }
+.dark .menu div button { border-color: transparent; background: none; }
+.dark :is(button, summary):hover, .dark .menu div button:hover { background: #4a4a4b; }
+.dark :is(#privacy, small) { color: #a6a6a6; }
 .dark header a { color: #6cb6ff; }
 .dark #text { caret-color: #fff; }
 .dark #message { background: #555; }
@@ -71,10 +86,19 @@ main { flex: 1; min-height: 0; display: flex; }
 #message.error { background: #a31515; }
 #message:empty { display: none; }
 @media (max-width: 700px) {
+    .menu button small { display: none; }
+    h1 { display: none; }
+    #name { flex: 1 1 90px; min-width: 0; }
     main { flex-direction: column; }
     #code { width: auto; height: var(--code, 34%); }
     #split { width: auto; height: 11px; cursor: row-resize; }
     .closed #code, .full #code, .presenting #code { width: auto; height: 0; }
+}
+/* Fingers. 16px: an iPhone zooms on smaller fields */
+@media (pointer: coarse) {
+    button, input, select, summary { min-height: 38px; }
+    input, select, #text, #colors { font-size: 16px; }
+    #split { min-width: 16px; min-height: 20px; }
 }
 </style>
 </head>
@@ -83,19 +107,33 @@ main { flex: 1; min-height: 0; display: flex; }
 <h1>PlantUML Helpers</h1>
 <button id="new">New</button>
 <button id="open" title="Open a PlantUML file">Open</button>
-<button id="import" title="Draw the files of a project: docker-compose, Kubernetes, SQL (CREATE TABLE), OpenAPI or Swagger, and the realms that Keycloak exports or imports. They stay in this browser">Import Docker, K8s, SQL, OpenAPI, Keycloak</button>
+<button id="import" title="Draw the files of a project:
+- docker-compose
+- Kubernetes
+- SQL (CREATE TABLE)
+- OpenAPI or Swagger
+- Keycloak (export of a realm)
+They stay in this browser">Import</button>
 <input id="file" type="file" accept=".puml,.plantuml,.pu,.iuml,.wsd,.txt,.json" multiple hidden>
 <input id="name" aria-label="File name" size="18">
-<button id="puml">Save .puml</button>
-<button id="svg">SVG</button>
-<button id="png">PNG</button>
-<button id="copy" title="Copy the diagram as an image, to paste it with Ctrl+V in a message, a mail or a slide">Copy image</button>
-<button id="share" title="Copy a link with the whole file in it. Nothing is sent to a server, but whoever has the link can read the diagrams">Copy link</button>
-<button id="full" title="The diagram alone, on the whole screen. Esc comes back">Full screen</button>
-<label>Editor <select id="look"><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-<label>Server (optional) <input id="server" type="url" placeholder="https://plantuml.example.com" aria-describedby="privacy"></label>
-<span id="privacy"></span>
+<details class="menu" name="menu"><summary>Save</summary><div>
+<button id="puml">PlantUML file <small>.puml, or Ctrl+S</small></button>
+<button id="svg">SVG image <small>sharp at any size</small></button>
+<button id="png">PNG image <small>with the code in it</small></button>
+</div></details>
+<details class="menu" name="menu"><summary>Copy</summary><div>
+<button id="copy">Image <small>to paste with Ctrl+V</small></button>
+<button id="share" title="The link holds the whole file. Nothing is sent to a server, but whoever has the link can read the diagrams">Link <small>opens this file, for whoever has it</small></button>
+</div></details>
+<span id="privacy" role="status"></span>
+<button id="full" class="icon" title="Full screen: the diagram alone. Esc comes back" aria-label="Full screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+<details class="menu last" name="menu"><summary>Options</summary><div>
+<label>Colours of the editor <select id="look"><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label>Language <select id="language"><option value="">Auto</option><option value="en">English</option><option value="fr">Français</option></select></label>
+<label>PlantUML server <input id="server" type="url" placeholder="https://plantuml.example.com" aria-describedby="server-note"></label>
+<small id="server-note">Optional. Without it, diagrams stay in this browser.</small>
 <a href="https://github.com/malys/plantuml-helpers">VS Code extension</a>
+</div></details>
 </header>
 <main>
 <div id="code">
