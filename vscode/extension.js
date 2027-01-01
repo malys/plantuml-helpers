@@ -12,6 +12,7 @@ const { Outline, parseLink } = require('./outline.js')
 const keycloak = require('./keycloak.js')
 const imports = require('./imports.js')
 const { linkTo } = require('./render.js')
+const { update } = require('./update.js')
 
 const SELECTOR = { language: 'plantuml' }
 const KINDS = { p: vscode.CompletionItemKind.Function, f: vscode.CompletionItemKind.Method, c: vscode.CompletionItemKind.Constant }
@@ -672,7 +673,9 @@ function activate(context) {
         vscode.commands.registerCommand('plantumlHelpers.sendToOutline', () => sendToOutline(context)),
         vscode.commands.registerCommand('plantumlHelpers.generate', () => generate(context)),
         vscode.commands.registerCommand('plantumlHelpers.installSkill', () => installSkills(context)),
+        vscode.commands.registerCommand('plantumlHelpers.update', () => update(context, true)),
     )
+    void update(context)
 }
 
 module.exports = { activate }

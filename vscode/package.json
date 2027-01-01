@@ -94,6 +94,11 @@
         "category": "PlantUML Helpers"
       },
       {
+        "command": "plantumlHelpers.update",
+        "title": "Check for Updates",
+        "category": "PlantUML Helpers"
+      },
+      {
         "command": "plantumlHelpers.visualEditor",
         "title": "Open Visual Editor",
         "category": "PlantUML Helpers",
@@ -186,6 +191,22 @@
           ],
           "default": "builtin",
           "description": "PlantUML that draws in the visual editor, and the images it exports or sends to Outline."
+        },
+        "plantumlHelpers.updates": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "automatic",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Say when a new version is there, and install it after a click.",
+            "Install a new version without asking. It is used once the window is loaded again.",
+            "Never look for a new version."
+          ],
+          "default": "ask",
+          "scope": "application",
+          "description": "New versions of this extension, looked for once a day on GitHub."
         },
         "plantumlHelpers.agent": {
           "type": "string",
