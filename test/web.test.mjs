@@ -525,7 +525,8 @@ test('in French, files are dropped and the shortcuts work', { skip: !chrome ? 'n
 })
 
 test('WebAssembly: what it cannot draw goes to the other engine', { skip: !fs.existsSync(site) && 'run web/build.mjs first' }, () => {
-    const { NOT_IN_WASM } = require('../vscode/draw.js')
+    const { NOT_IN_WASM, freezes } = require('../vscode/draw.js'), agent = (name) => `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ${name} Safari/537.36`
+    assert.deepEqual(['Code/1.92.0 Chrome/124.0.6367.243 Electron/30.5.1', 'Code/1.110.0 Chrome/142.0.7444.265 Electron/39.2.0', 'HeadlessChrome/120.0.0.0', 'Version/18.2'].map(a => freezes(agent(a))), [true, false, true, false])
     for (const text of ['!include <awslib14/AWSCommon>', '!include <ibm/all>', 'a : <img:data:image/png;base64,AA{scale=0.5}>', 'a : <math>x</math>', '@startlatex\nx', '@startditaa\n+', '@startuml\nsudoku']) assert.match(text, NOT_IN_WASM)
     for (const text of ['!include <C4/C4_Container>', '!include <logos/docker>', 'node "math, latex and scale"', '<img:data:image/png;base64,AA>']) assert.doesNotMatch(text, NOT_IN_WASM)
     // The libraries whose icons are such images: a new version of PlantUML may have others

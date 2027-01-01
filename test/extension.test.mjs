@@ -387,6 +387,7 @@ async function host() {
         result.elk = elk.image ?? elk.error
         const { image, error } = await ask({ id: 3, svg: elk.image })
         result.png = image?.slice(0, 11) ?? error
+        result.engines = (await ask({ id: 4, engines: true })).engines
         fetch('/result', { method: 'POST', body: JSON.stringify(result) })
     })
     frame.src = '/page'
@@ -413,7 +414,7 @@ test('the page of VS Code draws by itself, with its security policy', { skip: !c
     const webview = { cspSource: files, asWebviewUri: (file) => `${files}/${path.basename(file)}`, postMessage() {}, onDidReceiveMessage: event }
     Object.assign(vscode.window, { activeTextEditor: { document: doc('@startuml\n@enduml'), selection: { active: new Position(0, 0) } }, createWebviewPanel: () => ({ webview, onDidDispose() {}, reveal() {} }) })
     commands['plantumlHelpers.visualEditor']()
-    const page = webview.html.replace(/<script nonce="(\w+)">/, (tag) => `${tag}window.acquireVsCodeApi = () => ({ postMessage: (m) => parent.postMessage(m, '*') })\n`)
+    const page = webview.html.replace(/<script nonce="(\w+)">/, (tag) => `${tag}window.addEventListener('message', ({ data: { draw } }) => { if (draw?.engines) parent.postMessage({ type: 'drawn', id: draw.id, engines: performance.getEntriesByType('resource').map(e => e.name.split('/').at(-1)).filter(n => /^plantuml(-wasm)?\\.js$/.test(n)) }, '*') }, true)\nwindow.acquireVsCodeApi = () => ({ postMessage: (m) => parent.postMessage(m, '*') })\n`)
     let finish
     const result = new Promise(resolve => { finish = resolve })
     const address = await listen(async (request, response) => {
@@ -422,10 +423,13 @@ test('the page of VS Code draws by itself, with its security policy', { skip: !c
         response.end(request.url === '/page' ? page : `<iframe></iframe><script>(${host})()</script>`)
     })
     browse(t, address)
-    const { graphviz, elk, png: image } = await result
+    const { graphviz, elk, png: image, engines } = await result
     assert.match(graphviz, /^<svg[\s\S]*data-qualified-name="B"/)
     assert.match(elk, /^<svg[\s\S]*Uses/)
     assert.equal(image, 'iVBORw0KGgo')
+    // WebAssembly drew both, although the page does not allow unsafe-eval
+    assert.ok(!page.includes("'unsafe-eval'"))
+    if (fs.existsSync(path.join(context.extensionPath, 'engine/plantuml.wasm'))) assert.deepEqual(engines, ['plantuml-wasm.js'])
 })
 
 test('Outline: opens a diagram, sends it back to the same place, and asks when it moved', { skip: !built && 'run the build first' }, async (t) => {

@@ -539,9 +539,9 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
     return visual
 }
 
-/** The page with the engine: its files are the only other scripts, and it compiles Graphviz from WebAssembly. */
+/** The page with the engine: its files are the only other scripts, and it reads and compiles WebAssembly from there. */
 const withEngine = (html, webview, folder) => html
-    .replace("script-src 'nonce-NONCE'", () => `script-src 'nonce-NONCE' ${webview.cspSource} 'wasm-unsafe-eval'`)
+    .replace("script-src 'nonce-NONCE'", () => `script-src 'nonce-NONCE' ${webview.cspSource} 'wasm-unsafe-eval'; connect-src ${webview.cspSource}`)
     .replace('</body>', () => `<script nonce="NONCE" src="${webview.asWebviewUri(vscode.Uri.file(path.join(folder, 'page.js')))}"></script>\n</body>`)
 
 module.exports = openVisualEditor

@@ -212,7 +212,7 @@ if (words.lang) {
         for (const node of e.childNodes) if (node.nodeType === Node.TEXT_NODE && node.data.trim()) node.data = node.data.replace(node.data.trim(), (text) => tr(text))
     }
 }
-const { draw, toPng, warm } = need('./draw.js')({ base: new URL('engine/', location.href).href, need, wasm: true })
+const { draw, toPng, warm } = need('./draw.js')({ base: new URL('engine/', location.href).href, need })
 let visual
 loaded['./cli.js'].run = need('./render.js').runWith({ serverOf: () => $('server').value.trim(), draw })
 
