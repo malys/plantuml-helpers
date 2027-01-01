@@ -1,67 +1,20 @@
-@startuml shop-roles
-!pragma layout elk
-<style>
-root {
-  FontColor #1E293B
-}
-element {
-  BackgroundColor #EFF6FF
-  LineColor #3B82F6
-  RoundCorner 8
-}
-group {
-  BackgroundColor #F8FAFC
-  LineColor #94A3B8
-}
-arrow {
-  LineColor #64748B
-}
-note {
-  BackgroundColor #FEF9C3
-  LineColor #EAB308
-}
-circle, activityBar {
-  BackgroundColor #1E293B
-  LineColor #1E293B
-}
-</style>
+@startuml shop-overview
 
-title Roles of the realm shop
+title Who can access what in the realm shop
 
-actor "Support" as group1
-actor "Support / Paris" as group2
-actor "Support / Lead" as group3
-actor "Every user" as group4
-person "ana\nbob" as group5
-person "eve" as group6
-component "sync" as group7
-
-rectangle "Realm roles" {
-	rectangle "staff" as role1
-}
-rectangle "Client hr" {
-	rectangle "admin" as role2
-}
-rectangle "Client orders" {
-	rectangle "admin" as role3
-	rectangle "refund" as role4
-	rectangle "read" as role5
-	rectangle "own" as role6
-	rectangle "<i>no group</i>\na'~__b<U+0025>x()" as role7
-}
-
-role1 --> role5 : includes
-role1 --> role2 : includes
-group1 --> role1
-group2 --> group1 : inherits
-group3 --> group1 : inherits
-group3 --> role4
-group3 --> role3
-group4 --> role6
-group5 --> group3
-group6 --> role4
-group6 --> group2
-group7 --> role1
+label overview [
+Number of roles of each group in each client, with those it inherits. The darker, the more roles of this client it has.
+All the others also have the rights of <b>Every user</b>.
+ 
+|= |= Realm roles\n1 role |= hr\n1 role |= orders\n5 roles |
+| <b>Every user</b> | | |<#DBEAFE> 1 |
+| <b>Support</b> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#DBEAFE> 1 |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b>  <color:#64748B>eve</color> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#DBEAFE> 1 |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b>  <color:#64748B>ana, bob</color> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#93C5FD> 3 |
+| <i>Rights given to users, outside of groups</i>  <color:#64748B>1 user</color> | | |<#DBEAFE> 1 |
+| <i>Service accounts</i>  <color:#64748B>1 account</color> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#DBEAFE> 1 |
+ 
+]
 @enduml
 
 @startuml shop-access-map
@@ -91,20 +44,120 @@ circle, activityBar {
 }
 </style>
 left to right direction
+skinparam ranksep 200
+skinparam nodesep 12
 
-title Who gets what in the realm shop
-caption What is inside a group has all the rights of this group
+title Which groups use which clients in the realm shop
+caption Subgroups are counted with their group. The thicker the arrow, the more roles of the client it gives
 
-rectangle "<b>Support</b>" as who1 #DBEAFE;line:2563EB {
-	rectangle "<b>Paris</b>" as who2 #DBEAFE;line:2563EB {
-		person "eve" as who6 #FFFFFF;line:2563EB
-	}
-	rectangle "<b>Lead</b>" as who3 #DBEAFE;line:2563EB {
-		person "ana\nbob" as who5 #FFFFFF;line:2563EB
-	}
+actor "<b>Every user</b>" as who0 #DBEAFE;line:2563EB
+rectangle "<b>Support</b>\n<color:#64748B>eve, ana, bob</color>\n<size:11>Paris, Lead</size>" as who1 #FFEDD5;line:C2410C
+rectangle "<b>Given to users</b>\n<color:#64748B>eve</color>" as who2 #DCFCE7;line:15803D
+rectangle "<b>Service accounts</b>\n<color:#64748B>sync</color>" as who3 #F3E8FF;line:7E22CE
+
+rectangle "<b>Realm roles</b>\n1 role" as area0
+rectangle "<b>hr</b>\n1 role" as area1
+rectangle "<b>orders</b>\n5 roles" as area2
+
+who0 -[#2563EB,thickness=1]-> area2
+who1 -[#C2410C,thickness=5]-> area0
+who1 -[#C2410C,thickness=5]-> area1
+who1 -[#C2410C,thickness=3]-> area2
+who2 -[#15803D,thickness=1]-> area2
+who3 -[#7E22CE,thickness=5]-> area0
+who3 -[#7E22CE,thickness=5]-> area1
+who3 -[#7E22CE,thickness=1]-> area2
+@enduml
+
+@startuml shop-realm-roles
+
+title Who has the roles of the realm shop
+
+label matrix [
+<color:#2563EB>●</color> given directly   <color:#1E3A8A>○</color> inherited from a group, or from a role that includes it
+ 
+|= |= staff |
+| <b>Support</b> |<#2563EB> <color:#FFFFFF>●</color> |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b>  <color:#64748B>eve</color> |<#DBEAFE> <color:#1E3A8A>○</color> |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b>  <color:#64748B>ana, bob</color> |<#DBEAFE> <color:#1E3A8A>○</color> |
+| <i>service</i> sync |<#2563EB> <color:#FFFFFF>●</color> |
+ 
+]
+@enduml
+
+@startuml shop-client-hr
+
+title Who has the roles of the client hr
+
+label matrix [
+<color:#2563EB>●</color> given directly   <color:#1E3A8A>○</color> inherited from a group, or from a role that includes it
+ 
+|= |= admin |
+| <b>Support</b> |<#DBEAFE> <color:#1E3A8A>○</color> |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b>  <color:#64748B>eve</color> |<#DBEAFE> <color:#1E3A8A>○</color> |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b>  <color:#64748B>ana, bob</color> |<#DBEAFE> <color:#1E3A8A>○</color> |
+| <i>service</i> sync |<#DBEAFE> <color:#1E3A8A>○</color> |
+ 
+]
+@enduml
+
+@startuml shop-client-orders
+
+title Who has the roles of the client orders
+
+label matrix [
+<color:#2563EB>●</color> given directly   <color:#1E3A8A>○</color> inherited from a group, or from a role that includes it
+ 
+|= |= admin |= refund |= read |= own |
+| <b>Every user</b> | | | |<#2563EB> <color:#FFFFFF>●</color> |
+| <b>Support</b> | | |<#DBEAFE> <color:#1E3A8A>○</color> | |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b>  <color:#64748B>eve</color> | | |<#DBEAFE> <color:#1E3A8A>○</color> | |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b>  <color:#64748B>ana, bob</color> |<#2563EB> <color:#FFFFFF>●</color> |<#2563EB> <color:#FFFFFF>●</color> |<#DBEAFE> <color:#1E3A8A>○</color> | |
+| eve | |<#2563EB> <color:#FFFFFF>●</color> |<#DBEAFE> <color:#1E3A8A>○</color> | |
+| <i>service</i> sync | | |<#DBEAFE> <color:#1E3A8A>○</color> | |
+ 
+<i>Roles that nobody has here:</i>
+a'~__b<U+0025>x()
+]
+@enduml
+
+@startuml shop-roles
+!pragma layout elk
+<style>
+root {
+  FontColor #1E293B
 }
-actor "Every user" as who4 #FFFFFF;line:C2410C
-component "sync" as who7 #FFFFFF;line:15803D
+element {
+  BackgroundColor #EFF6FF
+  LineColor #3B82F6
+  RoundCorner 8
+}
+group {
+  BackgroundColor #F8FAFC
+  LineColor #94A3B8
+}
+arrow {
+  LineColor #64748B
+}
+note {
+  BackgroundColor #FEF9C3
+  LineColor #EAB308
+}
+circle, activityBar {
+  BackgroundColor #1E293B
+  LineColor #1E293B
+}
+</style>
+left to right direction
+
+title Groups and roles of the realm shop
+
+rectangle "<b>Support</b>" as group1
+rectangle "<b>Support / Paris</b>\n<color:#64748B>eve</color>" as group2
+rectangle "<b>Support / Lead</b>\n<color:#64748B>ana, bob</color>" as group3
+actor "<b>Every user</b>" as group4
+person "eve" as group5
+component "sync" as group6
 
 rectangle "Realm roles" {
 	rectangle "staff" as role1
@@ -119,54 +172,15 @@ rectangle "Client orders" {
 	rectangle "own" as role6
 }
 
-role1 -[#64748B,dashed]-> role5 : includes
-role1 -[#64748B,dashed]-> role2 : includes
-who1 -[#2563EB,thickness=2]-> role1
-who3 -[#2563EB,thickness=2]-> role4
-who3 -[#2563EB,thickness=2]-> role3
-who4 -[#C2410C,thickness=2]-> role6
-who6 -[#2563EB,thickness=2]-> role4
-who7 -[#15803D,thickness=2]-> role1
-@enduml
-
-@startuml shop-access-matrix
-
-title Access matrix of the realm shop
-
-label matrix [
-<color:#2563EB>●</color> given directly   <color:#1E3A8A>○</color> inherited from a group, or from a role that includes it
-The others also have the rights of <b>Every user</b>
- 
-<size:16><b>Realm roles</b></size>
-|= |= staff |
-| <b>Support</b> |<#2563EB> <color:#FFFFFF>●</color> |
-| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b> |<#DBEAFE> <color:#1E3A8A>○</color> |
-| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b> |<#DBEAFE> <color:#1E3A8A>○</color> |
-| ana\nbob |<#DBEAFE> <color:#1E3A8A>○</color> |
-| eve |<#DBEAFE> <color:#1E3A8A>○</color> |
-| <i>service</i> sync |<#2563EB> <color:#FFFFFF>●</color> |
- 
-<size:16><b>Client hr</b></size>
-|= |= admin |
-| <b>Support</b> |<#DBEAFE> <color:#1E3A8A>○</color> |
-| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b> |<#DBEAFE> <color:#1E3A8A>○</color> |
-| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b> |<#DBEAFE> <color:#1E3A8A>○</color> |
-| ana\nbob |<#DBEAFE> <color:#1E3A8A>○</color> |
-| eve |<#DBEAFE> <color:#1E3A8A>○</color> |
-| <i>service</i> sync |<#DBEAFE> <color:#1E3A8A>○</color> |
- 
-<size:16><b>Client orders</b></size>
-|= |= admin |= refund |= read |= own |
-| Every user | | | |<#2563EB> <color:#FFFFFF>●</color> |
-| <b>Support</b> | | |<#DBEAFE> <color:#1E3A8A>○</color> | |
-| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b> | | |<#DBEAFE> <color:#1E3A8A>○</color> | |
-| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b> |<#2563EB> <color:#FFFFFF>●</color> |<#2563EB> <color:#FFFFFF>●</color> |<#DBEAFE> <color:#1E3A8A>○</color> | |
-| ana\nbob |<#DBEAFE> <color:#1E3A8A>○</color> |<#DBEAFE> <color:#1E3A8A>○</color> |<#DBEAFE> <color:#1E3A8A>○</color> | |
-| eve | |<#2563EB> <color:#FFFFFF>●</color> |<#DBEAFE> <color:#1E3A8A>○</color> | |
-| <i>service</i> sync | | |<#DBEAFE> <color:#1E3A8A>○</color> | |
- 
-<i>Roles that nobody has here:</i>
-a'~__b<U+0025>x()
- 
-]
+role1 --> role5 : includes
+role1 --> role2 : includes
+group1 --> role1
+group2 --> group1 : inherits
+group3 --> group1 : inherits
+group3 --> role4
+group3 --> role3
+group4 --> role6
+group5 --> role4
+group5 --> group2
+group6 --> role1
 @enduml

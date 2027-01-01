@@ -22,15 +22,18 @@ All of them share one modern style. The examples of the PlantUML guide are avail
 
 ### From a Keycloak realm
 
-**New Diagram from Keycloak** draws who can do what, in three diagrams of one file:
+**New Diagram from Keycloak** draws who can do what, from the most general view to the details. They are diagrams of one file: choose one in the list of the visual editor.
 
-* the **general view**: users, groups, their roles, and the roles these contain;
-* the **access map**: each group is a coloured box with its subgroups and members inside, and its arrows go to the roles it gives. What is inside a group has its rights;
-* the **access matrix**: a table for each client, with ● for a role given directly and ○ for an inherited one, and the roles that nobody has.
+* **overview**: one table with the groups, the clients, and how many roles each group has in each client. The darker, the more roles;
+* **access-map**: the same as a drawing, with an arrow from each group at the top to the clients it uses;
+* **client-...**, one for each client: who has each role, with ● when it is given directly and ○ when it is inherited, and the roles that nobody has;
+* **roles**: all the groups and roles, and the roles that these include.
+
+Users who only have the rights of their groups are counted in these groups. Those with roles of their own are drawn.
 
 It reads the JSON files that Keycloak exports or imports, one or several at once: a realm, a list of realms, a partial import, and the `-users-` files of a full export. The *Partial export* of the console, with "Include groups and roles" and "Include clients", has no users. Nothing connects to your server, and passwords and secrets never get in a diagram.
 
-You choose the clients to show; the clients and roles Keycloak creates by itself are left out. Users with the same rights are one persona, and roles with the same links share one box. Permissions of the Authorization Services are not drawn. After a change in Keycloak, export again and make a new diagram.
+You choose the clients to show; the clients and roles Keycloak creates by itself are left out. Users with the same rights of their own are one persona, and roles with the same links share one box. Permissions of the Authorization Services are not drawn. After a change in Keycloak, export again and make a new diagram.
 
 ## Get a clean layout
 

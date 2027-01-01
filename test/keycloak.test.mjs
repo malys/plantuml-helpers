@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-const { parseRealms, parseRealm, clientsOf, drawRealm, drawMap, drawMatrix, drawRealms } = createRequire(import.meta.url)('../vscode/keycloak.js')
+const { parseRealms, parseRealm, clientsOf, drawRealm, drawOverview, drawMap, drawMatrix, drawRealms } = createRequire(import.meta.url)('../vscode/keycloak.js')
 
 const REALM = {
     realm: 'shop', defaultRole: { name: 'default-roles-shop' },
@@ -17,7 +17,7 @@ const REALM = {
 test('groups, inherited roles, and same names in two clients', () => {
     assert.deepEqual(clientsOf(REALM), ['hr', 'orders'])
     const drawn = drawRealm(REALM)
-    const alias = (label) => drawn.match(new RegExp(`"${label}" as (\\w+)`))?.[1] ?? assert.fail(`${label} in ${drawn}`)
+    const alias = (label) => drawn.match(new RegExp(`"(?:<b>)?${label}(?:</b>)?" as (\\w+)`))?.[1] ?? assert.fail(`${label} in ${drawn}`)
     const linked = (from, to, label = '') => assert.ok(drawn.includes(`${alias(from)} --> ${alias(to)}${label}\n`), `${from} -> ${to} in ${drawn}`)
     linked('Every user', 'own')
     linked('Support', 'staff')
@@ -26,8 +26,7 @@ test('groups, inherited roles, and same names in two clients', () => {
     linked('Support / Lead', 'admin\\\\nrefund') // same links: one box
     linked('staff', 'read', ' : includes')
     linked('staff', 'admin', ' : includes') // the one of "hr"
-    assert.ok(drawn.includes('"<i>no group</i>\\na\'~__b<U+0025>x()"'))
-    assert.doesNotMatch(drawn, /offline_access|view-profile|default-roles|"Empty"/)
+    assert.doesNotMatch(drawn, /offline_access|view-profile|default-roles|Empty|__b/)
 
     const less = drawRealm(REALM, ['orders'])
     assert.ok(less.includes("' Clients not shown: hr\n") && !less.includes('Client hr'))
@@ -51,7 +50,7 @@ test('import files: users in a file of their own, several realms, and a partial 
     const [shop, ...others] = parseRealms(files(REALM, USERS))
     assert.equal(others.length, 0)
     const drawn = drawRealm(shop), alias = (label) => drawn.match(new RegExp(`"${label}" as (\\w+)`))?.[1] ?? assert.fail(`${label} in ${drawn}`)
-    assert.ok(drawn.includes(`${alias('ana\\\\nbob')} --> ${alias('Support / Lead')}\n`), 'same rights: one persona')
+    assert.ok(drawn.includes('"<b>Support / Lead</b>\\n<color:#64748B>ana, bob</color>"'), 'who only has the rights of a group is in its box')
     assert.ok(drawn.includes(`${alias('eve')} --> ${alias('refund')}\n`) && drawn.includes(`component "sync"`))
     assert.doesNotMatch(drawn, /hunter2|"off"|"none"/)
     assert.equal(drawRealm(parseRealms(files(USERS, REALM))[0]), drawn, 'in any order')
@@ -64,37 +63,58 @@ test('import files: users in a file of their own, several realms, and a partial 
     assert.throws(() => parseRealms(files([])), /not the export/)
 })
 
-test('the access map: rights are inherited by being inside a group', () => {
-    const [realm] = parseRealms([REALM, { realm: 'shop', users: [...USERS.users, { username: 'kim', groups: ['/Support/Lead', '/Support/Paris'] }] }].map(c => ({ text: JSON.stringify(c) })))
-    const drawn = drawMap(realm), alias = (label) => drawn.match(new RegExp(`"${label}" as (\\w+)`))?.[1] ?? assert.fail(`${label} in ${drawn}`)
-    assert.match(drawn, /^rectangle "<b>Support<\/b>" .*\{\n\trectangle "<b>Paris<\/b>" .*\{\n\t\tperson "eve".*\n\t\}\n\trectangle "<b>Lead<\/b>" .*\{\n\t\tperson "ana\\nbob"/m)
-    assert.match(drawn, new RegExp(`^${alias('kim')} -\\[#\\w+,dashed\\]-> ${alias('<b>Paris</b>')} : member$`, 'm'))
-    assert.ok(!drawn.includes(`${alias('ana\\\\nbob')} -`), 'its group says it')
-    assert.match(drawn, new RegExp(`^${alias('staff')} -\\[#\\w+,dashed\\]-> role\\d+ : includes$`, 'm'))
-    assert.doesNotMatch(drawn, /hunter2|a'~__b/, 'the roles of nobody are in the matrix')
+const read = (...contents) => parseRealms(contents.map(c => ({ text: JSON.stringify(c) })))[0]
+/** The cells of a table, without their colours: { row: { column: text } } */
+function table(drawn) {
+    const clean = (cell) => cell.replace(/<U\+00A0>|<[^>]*>|^= /g, '').trim(), rows = {}
+    let header
+    for (const line of drawn.split('\n').filter(l => l.startsWith('|'))) {
+        const cells = line.split('|').slice(1, -1).map(clean)
+        if (line.startsWith('|=')) header = cells
+        else Object.assign(rows[cells[0]] ??= {}, Object.fromEntries(header.map((name, i) => [name, cells[i]]).slice(1).filter(c => c[1])))
+    }
+    return rows
+}
+
+test('the overview counts the roles of each group in each client', () => {
+    const rows = table(drawOverview(read(REALM, USERS)))
+    const [realm, hr, orders] = ['Realm roles\\n1 role', 'hr\\n1 role', 'orders\\n5 roles']
+    assert.deepEqual(rows, {
+        'Every user': { [orders]: '1' }, Support: { [realm]: '1', [hr]: '1', [orders]: '1' }, 'Paris  eve': { [realm]: '1', [hr]: '1', [orders]: '1' }, 'Lead  ana, bob': { [realm]: '1', [hr]: '1', [orders]: '3' },
+        'Rights given to users, outside of groups  1 user': { [orders]: '1' }, 'Service accounts  1 account': { [realm]: '1', [hr]: '1', [orders]: '1' },
+    })
 })
 
-test('the access matrix tells what is given from what is inherited', () => {
-    const [realm] = parseRealms([REALM, USERS].map(c => ({ text: JSON.stringify(c) })))
-    const orders = drawMatrix(realm).split('Client orders')[1]
-    const header = orders.split('\n').find(l => l.startsWith('|=')).split('|').map(c => c.replace(/^= | $/g, ''))
-    const row = (label) => { const cells = orders.split('\n').find(l => l.startsWith('| ') && l.includes(label)).split('|'); return Object.fromEntries(header.map((name, i) => [name, cells[i]?.match(/[●○]/)?.[0]]).filter(c => c[1])) }
-    assert.deepEqual(row('Every user'), { own: '●' })
-    assert.deepEqual(row('<b>Support'), { read: '○' }) // through "staff"
-    assert.deepEqual(row('<b>Lead'), { admin: '●', refund: '●', read: '○' }) // its own, then those of its parent
-    assert.deepEqual(row('ana'), { admin: '○', refund: '○', read: '○' })
-    assert.deepEqual(row('eve'), { refund: '●', read: '○' })
-    assert.ok(orders.includes("nobody has here:</i>\na'~__b<U+0025>x()"))
+test('the map has one box for each group at the top, whatever the number of users', () => {
+    const users = Array.from({ length: 300 }, (_, i) => ({ username: `user${i}`, groups: [i % 2 ? '/Support/Lead' : '/Support/Paris', '/Support'] }))
+    const drawn = drawMap(read(REALM, { realm: 'shop', users }))
+    assert.match(drawn, /^rectangle "<b>Support<\/b>\\n<color:#64748B>300 users<\/color>\\n<size:11>Paris, Lead<\/size>" as who1 /m)
+    assert.deepEqual(drawn.match(/^who\d.*->.*/gm).map(l => l.replace(/\[#\w+,/, '[')), ['who0 -[thickness=1]-> area2', 'who1 -[thickness=5]-> area0', 'who1 -[thickness=5]-> area1', 'who1 -[thickness=3]-> area2'])
+    for (const view of [drawOverview, drawRealm]) assert.doesNotMatch(view(read(REALM, { realm: 'shop', users })), /user\d/)
+})
+
+test('the matrix of a client tells what is given from what is inherited', () => {
+    const rows = table(drawMatrix(read(REALM, USERS), 'orders'))
+    assert.deepEqual(rows, {
+        'Every user': { own: '●' }, Support: { read: '○' }, 'Paris  eve': { read: '○' }, 'Lead  ana, bob': { admin: '●', refund: '●', read: '○' },
+        eve: { refund: '●', read: '○' }, 'service sync': { read: '○' },
+    })
+    const drawn = drawMatrix(read(REALM, USERS), 'orders')
+    assert.ok(drawn.includes("nobody has here:</i>\na'~__b<U+0025>x()"))
+    assert.doesNotMatch(drawn, /hunter2/)
+    // A subgroup is never under the group of another one
+    const nested = { realm: 'n', groups: [{ name: 'A', clientRoles: { app: ['x'] } }, { name: 'B', clientRoles: { other: ['y'] }, subGroups: [{ name: 'C', clientRoles: { app: ['x'] } }] }] }
+    assert.deepEqual(Object.keys(table(drawMatrix(read(nested), 'app'))), ['A', 'B', 'C'])
     // Many roles: several tables, and one column for those that go together
-    const many = (names) => drawMatrix(parseRealm(JSON.stringify({ realm: 'big', groups: names.map((n, i) => ({ name: `g${i}`, clientRoles: { app: n } })) }))).match(/^\|= .*/gm)
+    const many = (names) => drawMatrix(read({ realm: 'big', groups: names.map((n, i) => ({ name: `g${i}`, clientRoles: { app: n } })) }), 'app').match(/^\|= .*/gm)
     assert.deepEqual(many([['a', 'b'], ['c']]), ['|= |= a\\nb |= c |'])
-    assert.equal(many(Array.from({ length: 25 }, (_, i) => [`r${i}`])).length, 3)
+    assert.equal(many(Array.from({ length: 30 }, (_, i) => [`r${i}`])).length, 3)
 })
 
 // The build draws this file with the Java PlantUML
-test('the three views of a realm', () => {
+test('the views of a realm, from the most general to the details', () => {
     const drawn = drawRealms(parseRealms([REALM, USERS].map(c => ({ text: JSON.stringify(c) }))), undefined, true)
-    assert.deepEqual(drawn.match(/^@startuml .*|^!pragma.*/gm), ['@startuml shop-roles', '!pragma layout elk', '@startuml shop-access-map', '@startuml shop-access-matrix'])
+    assert.deepEqual(drawn.match(/^@startuml .*|^!pragma.*/gm), ['overview', 'access-map', 'realm-roles', 'client-hr', 'client-orders', 'roles'].map(v => `@startuml shop-${v}`).concat('!pragma layout elk'))
     const file = new URL('fixtures/keycloak.puml', import.meta.url)
     if (process.env.UPDATE_FIXTURES) fs.writeFileSync(file, drawn)
     assert.equal(fs.readFileSync(file, 'utf8'), drawn, 'UPDATE_FIXTURES=1 writes it again')
