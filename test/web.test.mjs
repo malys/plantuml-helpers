@@ -427,14 +427,15 @@ function phone() {
         return
     }
     addEventListener('load', () => {
-        const frame = Object.assign(document.createElement('iframe'), { src: '/?phone', style: 'width:390px;height:720px;border:0' })
+        const frame = Object.assign(document.createElement('iframe'), { src: '/?phone', style: 'flex:none;width:390px;height:720px;border:0' })
+        localStorage.clear() // what this large page kept: the phone comes for the first time
         document.body.replaceChildren(frame)
         let timer
         addEventListener('message', ({ data }) => {
             if (!data.bars) return
             clearInterval(timer)
             const page = frame.contentDocument, fits = [...page.querySelectorAll('.menu')].map(menu => { menu.open = true; const { left, right } = menu.lastElementChild.getBoundingClientRect(); menu.open = false; return left >= 0 && right <= 390 })
-            fetch('/result', { method: 'POST', body: JSON.stringify({ ...data, fits, header: page.querySelector('header').offsetHeight, wide: page.documentElement.scrollWidth }) })
+            fetch('/result', { method: 'POST', body: JSON.stringify({ ...data, fits, heights: ['code', 'split', 'visual'].map(id => page.getElementById(id).offsetHeight), header: page.querySelector('header').offsetHeight, wide: page.documentElement.scrollWidth }) })
         })
         timer = setInterval(() => { const add = frame.contentDocument?.getElementById('visual'); add?.contentWindow?.postMessage({ measure: true }, '*') }, 1500)
     })
@@ -443,8 +444,8 @@ function phone() {
 test('on a phone, nothing is out of the screen and the diagram has most of it', { skip: !chrome ? 'no Chrome' : !fs.existsSync(site) && 'run web/build.mjs first', timeout: 60000 }, async (t) => {
     const { address, result } = await serve(t, phone)
     browse(t, address)
-    const { bars, stage, header, ...others } = await result
-    assert.ok(bars.every(height => height < 50) && header < 90 && stage > 300, JSON.stringify({ bars, stage, header }))
+    const { bars, stage, header, heights, ...others } = await result
+    assert.ok(bars.every(height => height < 50) && header < 90 && stage > 300, JSON.stringify({ bars, stage, header, heights }))
     assert.deepEqual(others, { menus: [true, true], palette: true, over: 0, fits: [true, true, true], wide: 390 })
 })
 
