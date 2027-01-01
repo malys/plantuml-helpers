@@ -244,8 +244,7 @@ async function scenario() {
         await bar('the first diagram', b => b.rank === '0')
         seen.push(await texts())
         inFrame({ test: 'change', id: 'list', value: '1' })
-        await bar('the diagram of the list', b => b.rank === '1')
-        seen.push($('text').selectionStart === $('text').value.lastIndexOf('@startuml'), await texts(), $('text').value.includes('Early'))
+        seen.push(await until('the diagram of the list', () => $('text').selectionStart === $('text').value.lastIndexOf('@startuml')), await texts(), $('text').value.includes('Early'))
         result.several = seen
         // A theme is for the diagram that is shown, and is in the exports
         await until('the theme', () => $('text').value.includes('!theme') || inFrame({ test: 'change', id: 'theme', value: 'blueprint' }))
@@ -253,9 +252,10 @@ async function scenario() {
         pixel.drawImage(picture, 0, 0)
         result.theme = [(await ask('bar')).themes, /component One\n@enduml\n\n@startuml\n!theme blueprint\n/.test($('text').value), pixel.getImageData(0, 0, 1, 1).data[0] < 60]
         result.code = (await image.text()).includes('plantuml\0\0\0\0\0@startuml\n!theme blueprint\n')
-        for (const rank of ['0', '1']) {
+        // The list changes at once, the theme when the editor answers
+        for (const [rank, theme] of [['0', ''], ['1', 'blueprint']]) {
             inFrame({ test: 'change', id: 'list', value: rank })
-            result.theme.push((await bar('the other theme', b => b.rank === rank)).theme)
+            result.theme.push((await bar(`the theme of diagram ${rank}`, b => b.rank === rank && b.theme === theme)).theme)
         }
         await until('no theme', () => !$('text').value.includes('!theme') || inFrame({ test: 'change', id: 'theme', value: '' }))
         const change = (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event('change')) }
