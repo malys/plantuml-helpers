@@ -16,8 +16,7 @@ module.exports = ({ base, need }) => {
     })
     const engine = once(async () => {
         window.PLANTUML_STDLIB_BASE = base
-        await load(`${base}viz-global.js`)
-        const graphviz = await window.Viz.instance(), { renderToString } = await import(`${base}plantuml.js`)
+        const [graphviz, { renderToString }] = await Promise.all([load(`${base}viz-global.js`).then(() => window.Viz.instance()), import(`${base}plantuml.js`)])
         let elk
         window.PLANTUML_VIZ = { instance: async () => ({ renderString: (dot, options) => useElk ? elk(dot) : graphviz.renderString(dot, options) }) }
         return async (text, withElk) => {
@@ -27,6 +26,8 @@ module.exports = ({ base, need }) => {
         }
     })
     return {
+        /** Loads the engine before the first diagram needs it. */
+        warm: () => engine().catch(() => {}), // draw() tries again, and says what is wrong
         draw: async (text, withElk) => (await engine())(text, withElk),
         /** The bytes of a PNG, twice the size of the image for sharp text, within what browsers can draw. */
         async toPng(svg) {

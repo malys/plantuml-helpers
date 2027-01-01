@@ -67,23 +67,35 @@ let queue = Promise.resolve()
 /**
  * run() for the visual editor: { image } or { error }, `image` being a string.
  * `serverOf()` gives the address of the server, if any. `draw(text, elk)` draws in the browser.
+ * `stale()`, if any, tells that nobody waits for the image any more: what waits for its turn is then not drawn.
  */
-const runWith = ({ serverOf, draw }) => (_file, text) => {
-    const server = serverOf()
-    if (server) return fromServer(server, text)
-    // One at a time: the layout engine is chosen for the whole page
-    const result = queue.then(async () => {
-        try {
-            const svg = await draw(text, USES_ELK.test(text)), error = errorOf(svg)
-            if (error) return { error }
-            const type = /^\s*@startuml\b/.test(text) && !svg.includes('data-diagram-type=') && typeOf(text, svg)
-            return { image: type ? svg.replace('<svg ', `<svg data-diagram-type="${type}" `) : svg }
-        } catch (e) {
-            return { error: `PlantUML failed: ${e.message ?? e}` }
-        }
-    })
-    queue = result
-    return result
+const runWith = ({ serverOf, draw }) => {
+    const images = new Map() // the last ones: to export what is shown, or to come back to it, draws nothing
+    const keep = (text, image) => {
+        images.delete(text)
+        images.set(text, image)
+        if (images.size > 8) images.delete(images.keys().next().value)
+        return { image }
+    }
+    return (_file, text, _format, _env, stale) => {
+        const server = serverOf()
+        if (server) return fromServer(server, text)
+        // One at a time: the layout engine is chosen for the whole page
+        const result = queue.then(async () => {
+            if (images.has(text)) return keep(text, images.get(text))
+            if (stale?.()) return {}
+            try {
+                const svg = await draw(text, USES_ELK.test(text)), error = errorOf(svg)
+                if (error) return { error }
+                const type = /^\s*@startuml\b/.test(text) && !svg.includes('data-diagram-type=') && typeOf(text, svg)
+                return keep(text, type ? svg.replace('<svg ', `<svg data-diagram-type="${type}" `) : svg)
+            } catch (e) {
+                return { error: `PlantUML failed: ${e.message ?? e}` }
+            }
+        })
+        queue = result
+        return result
+    }
 }
 
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n })

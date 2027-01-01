@@ -4,15 +4,15 @@ const base = new URL('.', document.currentScript.src).href
 // `send` comes from the script of visual.html
 const { draw, toPng } = require('./draw.js')({ base, need: require })
 
-// `drawn` and `say` too. Only an engine in the page can make the image
+// `drawn`, `say` and `tr` too. Only an engine in the page can make the image
 $('copy').hidden = false
 $('copy').onclick = async () => {
     if (!drawn) return
     try {
         // Given at once as a promise: the browser only allows a copy right after the click
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(drawn).then(bytes => new Blob([bytes], { type: 'image/png' })) })])
-        say('Image copied. Paste it with Ctrl+V.')
-    } catch (e) { say(`The image was not copied: ${e.message}`) }
+        say(tr('Image copied. Paste it with Ctrl+V.'))
+    } catch (e) { say(tr('Image not copied: {0}', e.message)) }
 }
 
 window.addEventListener('message', async ({ data: { draw: job } }) => {

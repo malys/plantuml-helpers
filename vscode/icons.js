@@ -73,27 +73,86 @@ async function pictures(catalog, icons, render) {
 
 /** Icons of Iconify, a free service with more than 200 000 of them. Only the searched words are sent there. */
 const ONLINE = { lib: 'iconify', title: 'Online' }
+/** The same, in its sets of logos only: among all the icons, "outline" gives hundreds that are not the application. */
+const APPS = { lib: 'apps', title: 'Apps', sets: 'selfhst,thesvg-color,logos,devicon,skill-icons', popular: `home-assistant jellyfin immich nextcloud paperless-ngx vaultwarden traefik portainer proxmox grafana gitea forgejo plex sonarr radarr pi-hole adguard-home
+    authentik authelia thesvg-color:uptime-kuma n8n node-red outline bookstack thesvg-color:silverbullet obsidian joplin mealie homepage nginx-proxy-manager caddy tailscale wireguard syncthing navidrome audiobookshelf frigate mosquitto zigbee2mqtt esphome ollama open-webui minio
+    mattermost rocket-chat unraid truenas-scale synology opnsense pfsense crowdsec influxdb prometheus` }
 const ICONIFY = 'https://api.iconify.design'
 /** What PlantUML draws: the others, such as gradients and masks, give a wrong picture. */
 const DRAWN = /^(?:\s*<\/?(?:g|path|circle|ellipse|rect|line|polyline|polygon)(?:\s+[\w:-]+="[^"<>]*")*\s*\/?>)+\s*$/
-async function searchOnline(query, get = fetch) {
+/** The same outline without what PlantUML does not draw but that can be written otherwise: one colour for a gradient, a copy for <use>. */
+function flatten(body) {
+    if (body.length > 20000) return body
+    if (TURNED.test(body)) body = body.replace(/ d="([^"]*)"/g, (_, d) => ` d="${curved(d)}"`)
+    const kept = new Map([...body.matchAll(/<(path|circle|ellipse|rect|polygon) ([^<>]*?)\bid="([^"]+)"([^<>]*)\/>/g)].map(([, tag, before, id, after]) => [id, `<${tag} ${before}${after.trimStart()}/>`]))
+    const stops = new Map(), heirs = []
+    for (const [, attributes, , inside = ''] of body.matchAll(/<(?:linear|radial)Gradient\b([^<>]*?)(\/>|>([\s\S]*?)<\/(?:linear|radial)Gradient>)/g)) {
+        const id = attributes.match(/\bid="([^"]+)"/)?.[1], from = attributes.match(/\bhref="#([^"]+)"/)?.[1]
+        // What fades to nothing has no colour of its own
+        const colors = /stop-opacity/.test(inside) ? [] : [...inside.matchAll(/<stop\b[^<>]*?\bstop-color="([^"]+)"/g)].map(m => m[1])
+        if (colors.length) stops.set(id, mean(colors))
+        else if (from && !inside) heirs.push([id, from])
+    }
+    for (const [id, from] of heirs) if (stops.has(from)) stops.set(id, stops.get(from))
+    return body
+        .replace(/<(linear|radial)Gradient\b[^<>]*?(?:\/>|>[\s\S]*?<\/\1Gradient>)/g, '')
+        .replace(/<defs>[\s\S]*?<\/defs>/g, (defs) => /<(?:clipPath|mask|filter|pattern|symbol)\b/.test(defs) ? defs : '')
+        .replace(/<use\b([^<>]*?) (?:xlink:)?href="#([^"]+)"([^<>]*)\/>/g, (all, before, id, after) => kept.has(id) && !/\s[xy]="/.test(before + after) ? `<g${before}${after.trimEnd()}>${kept.get(id)}</g>` : all)
+        .replace(/="url\(#([^)"]+)\)"/g, (all, id) => stops.has(id) ? `="${stops.get(id)}"` : all)
+}
+const TURNED = /\b(?:rotate|matrix|skew[XY])\(/
+/** The seven numbers of an arc. The two in the middle have one digit, and nothing has to follow them. */
+const ARC = (number => new RegExp([number, number, number, '([01])', '([01])', number, number].join('[\\s,]*'), 'gi'))('([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?)')
+/** The relative arcs of an outline as curves: PlantUML loses the radius of an arc that is turned. */
+function curved(d) {
+    return d.replace(/a([^a-df-z]*)/gi, (all, numbers) => {
+        const values = [...numbers.matchAll(ARC)]
+        return all[0] === 'A' || !values.length ? all : values.map(([, ...v]) => arc(...v.map(Number))).join('')
+    })
+}
+/** One arc from 0,0 to x,y as curves of a quarter turn at most: see "Elliptical arc implementation notes" of SVG. */
+function arc(rx, ry, angle, large, sweep, x, y) {
+    rx = Math.abs(rx), ry = Math.abs(ry)
+    if (!rx || !ry || (!x && !y)) return `l${x} ${y}`
+    const turn = angle * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn), px = -(cos * x + sin * y) / 2, py = (sin * x - cos * y) / 2
+    const grow = Math.max(1, Math.hypot(px / rx, py / ry))
+    rx *= grow, ry *= grow
+    const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, (rx * ry) ** 2 / ((rx * py) ** 2 + (ry * px) ** 2) - 1)), qx = k * rx * py / ry, qy = -k * ry * px / rx
+    const from = Math.atan2((py - qy) / ry, (px - qx) / rx), to = Math.atan2((-py - qy) / ry, (-px - qx) / rx)
+    const sweeps = sweep ? (to - from + 4 * Math.PI) % (2 * Math.PI) : -((from - to + 4 * Math.PI) % (2 * Math.PI)), count = Math.ceil(Math.abs(sweeps) / (Math.PI / 2) - 1e-6), step = sweeps / count, h = 4 / 3 * Math.tan(step / 4)
+    const at = (u, v) => [cos * rx * u - sin * ry * v, sin * rx * u + cos * ry * v], round = (n) => Math.round(n * 1000) / 1000
+    return Array.from({ length: count }, (_, i) => {
+        const a = from + i * step, b = a + step, start = at(Math.cos(a), Math.sin(a))
+        return 'c' + [at(Math.cos(a) - h * Math.sin(a), Math.sin(a) + h * Math.cos(a)), at(Math.cos(b) + h * Math.sin(b), Math.sin(b) - h * Math.cos(b)), at(Math.cos(b), Math.sin(b))].map(p => `${round(p[0] - start[0])} ${round(p[1] - start[1])}`).join(' ')
+    }).join('')
+}
+/** The colour between several, or the middle one when they have names. */
+function mean(colors) {
+    const all = colors.map(c => c.match(/^#([\da-f]{3}|[\da-f]{6})$/i)?.[1]).map(c => c?.length === 3 ? c.replace(/./g, '$&$&') : c)
+    if (all.includes(undefined)) return colors[colors.length >> 1]
+    return `#${[0, 2, 4].map(i => Math.round(all.reduce((sum, c) => sum + parseInt(c.slice(i, i + 2), 16), 0) / all.length).toString(16).padStart(2, '0')).join('')}`
+}
+/** Without words, the applications people use most. */
+async function searchOnline(query, get = fetch, { sets: only, popular = '' } = ONLINE) {
     const ask = async (path) => {
         const response = await get(`${ICONIFY}/${path}`, { signal: AbortSignal.timeout(10000) })
         if (!response.ok) throw new Error(`it answered ${response.status}`)
         return response.json()
     }
-    const { icons = [], collections = {} } = await ask(`search?query=${encodeURIComponent(query)}&limit=64`)
+    const { icons = [], collections = {} } = query ? await ask(`search?query=${encodeURIComponent(query)}&limit=64${only ? `&prefixes=${only}` : ''}`)
+        : { icons: popular.split(/\s+/).map(name => name.includes(':') ? name : `selfhst:${name}`), collections: { selfhst: { name: 'selfh.st/icons', license: { title: 'CC BY 4.0' } }, 'thesvg-color': { name: 'theSVG Color', license: { title: 'MIT' } } } }
     const wanted = icons.map(i => i.split(':')).filter(parts => parts.length === 2 && parts.every(p => /^[a-z\d]+(?:-[a-z\d]+)*$/.test(p)))
     const sets = new Map()
     await Promise.all([...new Set(wanted.map(([set]) => set))].map(async (set) => {
         // One set that does not answer must not hide the others
         try { sets.set(set, await ask(`${set}.json?icons=${wanted.filter(w => w[0] === set).map(w => w[1]).join(',')}`)) } catch { /* its icons are not offered */ }
     }))
+    if (!query && !sets.size) throw new Error('no answer')
     return wanted.flatMap(([set, name]) => {
         const found = sets.get(set), icon = found?.icons?.[name]
-        const body = String(icon?.body ?? '').replace(/\s+/g, ' '), width = icon?.width ?? found?.width ?? 16, height = icon?.height ?? found?.height ?? 16
-        // The JavaScript PlantUML fails on very long outlines
-        if (body.length > 7000 || !DRAWN.test(body) || body.includes('url(') || !(width > 0 && height > 0)) return []
+        const body = flatten(String(icon?.body ?? '').replace(/\s+/g, ' ')), width = icon?.width ?? found?.width ?? 16, height = icon?.height ?? found?.height ?? 16
+        // The JavaScript PlantUML fails on an outline of more than 6000 letters
+        if (body.length > 10000 || /<[^>]{5000}/.test(body) || !DRAWN.test(body) || body.includes('url(') || (TURNED.test(body) && /\bd="[^"]*A/.test(body)) || !(width > 0 && height > 0)) return []
         // PlantUML takes the size of the viewBox: here the same for every icon
         const scale = SIZE / Math.max(width, height), round = (n) => Math.round(n * 1000) / 1000
         const svg = `viewBox="0 0 ${SIZE} ${SIZE}"><g transform="translate(${round((SIZE - width * scale) / 2)} ${round((SIZE - height * scale) / 2)}) scale(${round(scale)})">${body}</g></svg>`
@@ -104,4 +163,4 @@ async function searchOnline(query, get = fetch) {
 }
 const SIZE = 48
 
-module.exports = { PROVIDERS, ONLINE, browse, pictures, searchOnline, labelOf, idOf }
+module.exports = { PROVIDERS, ONLINE, APPS, browse, pictures, searchOnline, labelOf, idOf }

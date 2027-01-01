@@ -136,6 +136,12 @@ function scenario(svg) {
             // The window to add: wide, and closed by its button
             message({ svg, model: { ...model, providers: [{ lib: 'awslib14', title: 'AWS' }] } }); $('add').click()
             result.palette = [$('palette').offsetWidth]; $('palette').querySelector('.close').click(); result.palette.push(shown('palette'))
+            // Nothing found: the words go online only after a click
+            message({ svg, model: { ...model, providers: [{ lib: 'apps', title: 'Apps' }, { lib: 'iconify', title: 'Online' }] } }); $('add').click(); take()
+            const field = $('palette').querySelector('input[type=search]'); field.value = 'zzz'; field.dispatchEvent(new Event('input'))
+            message({ asked: { query: 'zzz', lib: '' }, icons: [], groups: [], shapes: [], categories: [] })
+            const online = [...$('palette').querySelectorAll('button')].find(b => b.textContent === 'Search the online icons')
+            online.click(); result.online = [take(), document.querySelector('[data-lib=iconify]').getAttribute('aria-pressed')]; key('Escape')
             result.kept = !!document.querySelector('#canvas svg')
         } catch (error) { result.failure = String(error.stack) }
         report()
@@ -191,7 +197,7 @@ test('the page picks, connects, moves, edits and deletes', { skip: !chrome && 'n
         compare: [true, 2, 'Beautify: title', false, [{ type: 'beautify' }], [{ type: 'accept' }]],
         brand: [[], [{ type: 'brand', brand: { color: '#0f766e', font: 'Georgia', logo: '' } }]],
         present: [[{ type: 'present', on: true }, { type: 'go', rank: 2 }, { type: 'go', rank: 0 }], '2. B   2/3', 'none', false, [{ type: 'go', rank: 2 }, { type: 'go', rank: 0 }, { type: 'present', on: false }], true],
-        touch: [[], [{ type: 'move', aliases: ['e'] }], true, true, []], palette: [860, false],
+        touch: [[], [{ type: 'move', aliases: ['e'] }], true, true, []], palette: [860, false], online: [[], 'true'],
     })
     assert.doesNotMatch(done.stdout, /<title>bad/)
 })

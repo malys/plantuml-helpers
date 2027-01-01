@@ -76,9 +76,10 @@ function addIcons(blockText, catalog, { libraries, resolve }) {
     let text = blockText, count = 0
     const start = edit.parse(text, catalog)
     for (const name of edit.implicit(start)) if (edit.bracketKind(start, name) === 'component' && identify(name)?.key) text = resolve(text, name).text
-    for (const name of edit.parse(text, catalog).elements.keys()) {
-        const element = edit.parse(text, catalog).elements.get(name), { container, macro, kind, fields, members, line } = element
-        if (container || members !== undefined || (macro ? macro.lib !== 'C4' : !WITH_ICON.test(kind)) || /<\$|\$sprite/.test(text.split('\n')[line])) continue
+    let diagram = edit.parse(text, catalog) // read again after a change only
+    for (const name of [...diagram.elements.keys()]) {
+        const element = diagram.elements.get(name), { container, macro, kind, fields, members, line } = element
+        if (container || members !== undefined || (macro ? macro.lib !== 'C4' : !WITH_ICON.test(kind)) || /<\$|\$sprite/.test(diagram.lines[line])) continue
         const found = identify(`${fields.label ?? name} ${fields.techn ?? ''}`), icon = iconOf(catalog, found, macro)
         if (!found || found.kind === 'actor') continue
         const shape = macro ? kind.replace(/^(System|Container|Component)(?=_Ext$|$)/, (all) => found.kind === 'database' ? `${all}Db` : found.kind === 'queue' ? `${all}Queue` : all)
@@ -89,6 +90,7 @@ function addIcons(blockText, catalog, { libraries, resolve }) {
         const item = () => edit.parse(text, catalog).elements.get(alias)
         if (shape !== kind) text = edit.setKind(text, catalog, item(), shape, libraries)
         if (icon) text = edit.setIcon(text, catalog, item(), icon, libraries)
+        diagram = edit.parse(text, catalog)
         count++
     }
     return { text: count ? centred(text, blockText) : blockText, count }

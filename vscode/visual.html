@@ -587,15 +587,16 @@ function openPalette({ parent, from, step = selected?.step, icon, at = $('add').
         b.append(image, el('span', { textContent: name }))
         return b
     }
+    const isOnline = () => /^(?:apps|iconify)$/.test(current)
     const load = () => {
         const query = search.value.trim()
         clearTimeout(searchTimer)
         for (const t of tabs.children) t.setAttribute('aria-pressed', String(t.dataset.lib === current))
         if (!current) body.replaceChildren(...shapes(query.toLowerCase()))
         if (current === 'iconify' && !query) return body.replaceChildren(el('p', { textContent: tr('Type a word in English, such as "key" or "keycloak". It is sent to iconify.design, your diagram is not.') }))
-        if (current === 'iconify') body.replaceChildren(el('p', { textContent: tr('Searching...') }))
-        if (current && !query) return send('browse', { lib: current, category })
-        if (query && providers.length) searchTimer = setTimeout(() => send('search', { query, lib: current }), current === 'iconify' ? 400 : 120)
+        if (isOnline()) body.replaceChildren(el('p', { textContent: tr('Searching...') }))
+        if (current && !query && !isOnline()) return send('browse', { lib: current, category })
+        if ((query || isOnline()) && providers.length) searchTimer = setTimeout(() => send('search', { query, lib: current }), query && isOnline() ? 400 : 120)
         else if (!body.children.length) body.append(el('p', { textContent: tr('Nothing found.') }))
     }
     show = ({ asked, icons, groups, shapes: named, categories, note }) => {
@@ -606,6 +607,9 @@ function openPalette({ parent, from, step = selected?.step, icon, at = $('add').
             ...section(asked.query ? 'Icons' : 'Services', icons.map(tile(false)), 'tiles'),
             ...(icon ? [] : section('Groups', [...groups.map(tile(true)), ...named.map(name => { const b = button('group', '', name, () => next({ kind: 'rectangle', group: true, name, fields: ['label'], values: { label: name } })); b.append(el('span', { textContent: name })); return b })])))
         if (!body.querySelector('button')) body.append(el('p', { textContent: note ?? tr('Nothing found.') }))
+        // The words leave the computer only after this choice
+        if (asked.query && !icons.length && !isOnline()) body.append(button('image', 'Search the online icons', 'Sends these words to iconify.design, and nothing of your diagram', () => { current = tab = 'iconify'; category = ''; load(); search.focus() }))
+        if (current === 'apps') body.append(el('p', { textContent: tr('These icons come from iconify.design. Only the words you search are sent there.') }))
     }
     if (providers.length) tabs.append(...(icon ? [] : [{ lib: '', title: 'Shapes' }]).concat(providers).map(({ lib, title }) => {
         const b = button('', title, title, () => { current = tab = lib; category = ''; load(); search.focus() })

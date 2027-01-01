@@ -32,7 +32,7 @@ The visual editor also runs on <https://malys.github.io/plantuml-helpers/>, with
 * Write `Web > API > PostgreSQL, Redis : reads` in the quick line, and use **Icons**, **Beautify**, **Tips**, **Style > My style**, **Show links** and **Present**: they are described in the [extension documentation](./vscode/README.md#fast-and-good-looking).
 * Drag the line between the code and the diagram to resize them, down to the diagram alone. A double-click hides the code or shows it again. The full screen button, at the top right, shows only the diagram; `Esc` comes back.
 * A file can hold several diagrams: choose one in the list, or place the cursor in its text. **Add diagram** adds one at the end.
-* **Icon** has an **Online** tab: more than 200 000 icons of [Iconify](https://iconify.design). Only the searched words are sent. The chosen icon is written in the diagram, as a sprite, so the file needs nothing else. The licence of its set is shown with each icon.
+* **Icon** has an **Apps** tab, with the logos of applications, also those you host yourself: SilverBullet, Jellyfin, Immich, Home Assistant... Its **Online** tab has everything: more than 200 000 icons of [Iconify](https://iconify.design). Only the searched words are sent. The chosen icon is written in the diagram, as a sprite, so the file needs nothing else. The licence of its set is shown with each icon.
 * **Style > Theme** gives the diagram one of the themes of PlantUML (`!theme`), in place of the Clean style. **Options** makes the page light or dark.
 
 ## Diagrams as code in CI
