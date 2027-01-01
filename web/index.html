@@ -29,7 +29,9 @@ label { display: inline-flex; gap: 5px; align-items: center; }
 #server { width: 230px; }
 #privacy { flex: 1; color: #555; }
 header a { color: #0060ad; }
-.icon { display: inline-flex; align-items: center; margin-left: auto; } /* at the right, also when the bar takes two lines */
+.icon { display: inline-flex; align-items: center; }
+/* At the right, also when the bar takes two lines. An iPhone has no full screen */
+.icon, .icon[hidden] + .last { margin-left: auto; }
 .icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 main { flex: 1; min-height: 0; display: flex; }
 #code { position: relative; flex: none; width: var(--code, 34%); overflow: hidden; }
