@@ -1,6 +1,6 @@
 // Writes the web version of the visual editor to site/, and the engine of the extension to vscode/engine/.
 // No bundler: each file becomes a function in modules.js.
-// Usage: node web/build.mjs <folder with the content of js-plantuml-<version>.zip>, after `npm run build`
+// Usage: node web/build.mjs <folder with the content of js-plantuml-<version>.zip, and the three files of its WebAssembly>, after `npm run build`
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,6 +20,8 @@ const libraries = fs.readdirSync(engine).filter(f => /\.min\.js$/.test(f))
 const parts = ['plantuml.js', 'viz-global.js', 'themes.js', 'emoji.js', 'openiconic.js', 'jlatexmath.js'].filter(f => fs.existsSync(path.join(engine, f)))
 // Old versions and rarely used libraries would double the size of the extension. Their diagrams use the PlantUML of the settings
 const rare = /^(?:adaml|awslib10|awslib20|bootstrap1|ibm|material2|osa)/
+/** The same engine in WebAssembly, for the web version only: the page of VS Code does not allow the code it makes. */
+const wasm = ['plantuml-wasm.js', 'plantuml.wasm', 'plantuml.wasm-runtime.js'].filter(f => fs.existsSync(path.join(engine, f)))
 /** Only loaded for the first diagram with ELK. */
 const elk = asModule('elk-worker', read('node_modules/elkjs/lib/elk-worker.min.js'))
 /** The module that reads YAML, for the import of files: its parts call each other by their relative path. */
@@ -47,7 +49,7 @@ function writeEngine(folder, files) {
 }
 
 fs.rmSync(site, { recursive: true, force: true })
-writeEngine(path.join(site, 'engine'), [...parts, ...libraries])
+writeEngine(path.join(site, 'engine'), [...parts, ...wasm, ...libraries])
 fs.writeFileSync(path.join(site, 'modules.js'), [
     'const MODULES = {}\n',
     ...shared('core', 'edit', 'lines', 'icons', 'assist', 'imports', 'keycloak', 'visual', 'elk', 'render', 'draw', 'words'),

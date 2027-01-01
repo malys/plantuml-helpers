@@ -1,34 +1,59 @@
 // PlantUML in JavaScript, in a page: the web version and the visual editor of VS Code draw with it, without Java or a server.
 'use strict'
 
-/** `base` is the address of the folder of the engine, `need(id)` gives the modules of the page. */
-module.exports = ({ base, need }) => {
+/**
+ * What PlantUML in WebAssembly does not draw, often without an error: images with a scale, which the icons of some libraries are,
+ * and what its edition does not have. PlantUML in JavaScript draws them.
+ */
+const NOT_IN_WASM = /\{scale\b|<(?:awslib|ibm\b)|<(?:math|latex)>|@start(?:math|latex|ditaa)\b|^\s*sudoku\b/im
+
+/**
+ * `base` is the address of the folder of the engine, `need(id)` gives the modules of the page.
+ * `wasm` takes PlantUML in WebAssembly when it can: the same images, two to three times faster.
+ */
+module.exports = ({ base, need, wasm }) => {
     const load = (src) => new Promise((resolve, reject) => {
         const script = Object.assign(document.createElement('script'), { src, onload: resolve, onerror: () => reject(new Error(`${src} was not loaded`)) })
         document.head.append(script)
     })
     /** Runs `task` once. After a failure, such as a lost connection, the next call tries again. */
     const once = (task) => { let done; return () => done ??= task().catch(e => { done = undefined; throw e }) }
-    let useElk = false
+    let useElk = false, elk
     const elkLayout = once(async () => {
         await load(`${base}elk-worker.js`)
         return need('./elk.js').layoutWith(need('elk-worker'))
     })
-    const engine = once(async () => {
+    const layouts = once(async () => {
         window.PLANTUML_STDLIB_BASE = base
-        const [graphviz, { renderToString }] = await Promise.all([load(`${base}viz-global.js`).then(() => window.Viz.instance()), import(`${base}plantuml.js`)])
-        let elk
+        await load(`${base}viz-global.js`)
+        const graphviz = await window.Viz.instance()
         window.PLANTUML_VIZ = { instance: async () => ({ renderString: (dot, options) => useElk ? elk(dot) : graphviz.renderString(dot, options) }) }
-        return async (text, withElk) => {
-            if (withElk) elk = await elkLayout()
-            useElk = withElk
-            return new Promise((resolve, reject) => renderToString(text.split('\n'), resolve, message => reject(new Error(message)), { maxSvgSize: 0 }))
-        }
     })
+    const inJs = once(async () => (await import(`${base}plantuml.js`)).renderToString)
+    const inWasm = once(async () => {
+        const engine = await import(`${base}plantuml-wasm.js`)
+        if (!engine.isWasmGCSupported()) throw new Error('this browser is too old for it')
+        await engine.ready()
+        return engine.renderToString
+    })
+    const render = (renderToString, text) => new Promise((resolve, reject) => renderToString(text.split('\n'), resolve, message => reject(new Error(message)), { maxSvgSize: 0 }))
+    async function draw(text, withElk) {
+        // Loaded at the same time as the layouts. Without it, the other engine is enough
+        const fast = wasm && !NOT_IN_WASM.test(text) && inWasm().catch(() => undefined)
+        if (!fast) inJs().catch(() => {})
+        await layouts()
+        if (withElk) elk = await elkLayout()
+        useElk = withElk
+        const renderFast = await fast
+        if (renderFast) {
+            try { return await render(renderFast, text) } catch { /* the other engine draws it, or says what is wrong */ }
+        }
+        return render(await inJs(), text)
+    }
     return {
         /** Loads the engine before the first diagram needs it. */
-        warm: () => engine().catch(() => {}), // draw() tries again, and says what is wrong
-        draw: async (text, withElk) => (await engine())(text, withElk),
+        warm: () => Promise.all([layouts(), wasm ? inWasm() : inJs()]).catch(() => {}), // draw() tries again, and says what is wrong
+        draw,
         /** The bytes of a PNG, twice the size of the image for sharp text, within what browsers can draw. */
         async toPng(svg) {
             const picture = new Image()
@@ -46,3 +71,4 @@ module.exports = ({ base, need }) => {
         },
     }
 }
+module.exports.NOT_IN_WASM = NOT_IN_WASM
