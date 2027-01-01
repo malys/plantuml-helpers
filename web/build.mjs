@@ -98,3 +98,4 @@ fs.writeFileSync(path.join(extension, 'page.js'), [
     '{\nconst loaded = {}\nconst need = (id) => { if (!loaded[id]) { const module = { exports: {} }; loaded[id] = module; MODULES[id](module, module.exports, need, { env: {} }, "") } return loaded[id].exports }\nneed(\'./page.js\')\n}\n',
 ].join(''))
 console.log(`site/: ${parts.length + libraries.length} files of PlantUML`)
+process.exit() // the engine in WebAssembly, once started, would keep Node waiting
