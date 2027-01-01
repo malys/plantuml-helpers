@@ -70,4 +70,19 @@ const runWith = ({ serverOf, draw }) => (_file, text) => {
     return result
 }
 
-module.exports = { typeOf, errorOf, encode, runWith }
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n })
+/** Puts the code of a diagram in its PNG, where PlantUML puts it: an iTXt chunk named "plantuml". */
+function withSource(png, text) {
+    const data = new TextEncoder().encode(`iTXtplantuml\0\0\0\0\0${text}`), chunk = new Uint8Array(data.length + 8), view = new DataView(chunk.buffer)
+    view.setUint32(0, data.length - 4)
+    chunk.set(data, 4)
+    view.setUint32(data.length + 4, ~data.reduce((crc, byte) => CRC[(crc ^ byte) & 255] ^ (crc >>> 8), -1))
+    const header = 33 // the signature, then the first chunk, always of the same size
+    const result = new Uint8Array(png.length + chunk.length)
+    result.set(png.subarray(0, header))
+    result.set(chunk, header)
+    result.set(png.subarray(header), header + chunk.length)
+    return result
+}
+
+module.exports = { withSource, typeOf, errorOf, encode, runWith }

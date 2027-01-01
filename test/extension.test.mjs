@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { fakeOutline, png } from './fixtures/outline.mjs'
+import { browse, chrome } from './fixtures/chrome.mjs'
 const require = createRequire(new URL('../vscode/extension.js', import.meta.url))
 
 class Position { constructor(line, character) { Object.assign(this, { line, character }) } }
@@ -33,7 +34,7 @@ const vscode = {
     TextEdit: { insert: (position, text) => ({ position, text, range: { start: position }, newText: text }) },
     CompletionItemKind: enumeration, CodeActionKind: enumeration, DiagnosticSeverity: enumeration,
     workspace: {
-        textDocuments: documents, workspaceFolders: [{ uri: '/project' }], getWorkspaceFolder: () => undefined, getConfiguration: () => ({ get: (_key, value) => value }),
+        textDocuments: documents, workspaceFolders: [{ uri: '/project' }], getWorkspaceFolder: () => undefined, getConfiguration: () => ({ get: (key, value) => key === 'engine' ? 'configured' : value }),
         onDidOpenTextDocument: event, onDidChangeTextDocument: event, onDidCloseTextDocument: event, onDidChangeConfiguration: event,
     },
     languages: {
@@ -44,7 +45,8 @@ const vscode = {
     commands: { registerCommand: (name, run) => { commands[name] = run; return { dispose() {} } } },
     extensions: { getExtension: () => undefined },
     Uri: { file: (f) => f },
-    window: {},
+    window: { onDidChangeTextEditorSelection: event, createWebviewPanel: () => ({ webview: { postMessage() {}, onDidReceiveMessage: event }, onDidDispose() {}, reveal() {} }) },
+    ViewColumn: {},
 }
 
 function doc(text) {
@@ -138,7 +140,7 @@ test('layout commands rewrite the diagram under the cursor, and offer a PlantUML
     let answer = '<svg/>'
     const server = http.createServer((_request, response) => response.end(answer))
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ render: 'PlantUMLServer', server: `http://127.0.0.1:${server.address().port}` })[key] ?? value })
+    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ engine: 'configured', render: 'PlantUMLServer', server: `http://127.0.0.1:${server.address().port}` })[key] ?? value })
     let result, offers = 0
     vscode.window.showWarningMessage = async () => { offers++ }
     const run = async (command, text) => {
@@ -173,20 +175,21 @@ test('visual editor: renders, and turns actions into minimal text edits', { skip
     const messages = [], panel = {
         webview: { postMessage: (m) => messages.push(m), onDidReceiveMessage: (f) => { receive = f; return event() } },
         onDidDispose() {},
+        reveal() {},
     }
     Object.assign(vscode.window, {
         activeTextEditor: { document, selection: { active: new Position(2, 0) } },
         createWebviewPanel: () => panel, visibleTextEditors: [], showInformationMessage() {},
     })
-    vscode.ViewColumn = {}
     vscode.WorkspaceEdit = class { replace(_uri, range, value) { edits.push([document.offsetAt(range.start), document.offsetAt(range.end), value]) } }
     vscode.workspace.applyEdit = async () => true
-    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ render: 'PlantUMLServer', server: `http://127.0.0.1:${server.address().port}` })[key] ?? value })
+    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ engine: 'configured', render: 'PlantUMLServer', server: `http://127.0.0.1:${server.address().port}` })[key] ?? value })
     commands['plantumlHelpers.visualEditor']()
     assert.ok(!panel.webview.html.includes('NONCE'))
     await receive({ type: 'ready' })
-    assert.deepEqual(messages[0], { busy: true })
-    const { svg, model } = messages[1]
+    assert.deepEqual(messages[0].file, { titles: ['1. Diagram'], rank: 0, theme: '', themes: [], outline: true })
+    assert.deepEqual(messages[1], { busy: true })
+    const { svg, model } = messages[2]
     assert.match(svg, /<rect/)
     assert.deepEqual([model.type, model.empty, Object.keys(model.elements), model.palettes.map(p => p.title)], ['DESCRIPTION', false, ['u', 'd'], ['Architecture']])
     await receive({ type: 'connect', from: 'u', to: 'd', values: { label: 'reads' } })
@@ -215,6 +218,135 @@ test('visual editor: renders, and turns actions into minimal text edits', { skip
     server.close()
 })
 
+const engine = fs.existsSync(new URL('../vscode/engine/page.js', import.meta.url))
+test('visual editor: the engine of its page draws, and it follows the cursor among the diagrams', { skip: !(built && engine) && 'run both builds first' }, async (t) => {
+    const settings = vscode.workspace.getConfiguration, before = { ...vscode.window }, changed = vscode.workspace.onDidChangeTextDocument
+    t.after(() => { vscode.workspace.getConfiguration = settings; vscode.workspace.onDidChangeTextDocument = changed; Object.assign(vscode.window, before) })
+    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ render: 'PlantUMLServer', server: 'http://127.0.0.1:1' })[key] ?? value })
+    let text = '@startuml one\nclass A\n@enduml\n\n@startuml\ntitle Two\nclass B\n@enduml\n', receive, move, edited, disposed
+    const document = { ...doc(text), getText: () => text, uri: 'file:///several', positionAt: (at) => doc(text).positionAt(at), offsetAt: (p) => doc(text).offsetAt(p) }
+    const messages = [], drawn = [], commandsRun = []
+    const editor = { document, selection: { active: new Position(0, 0) }, revealRange() {} }
+    vscode.Selection = class { constructor(start, end) { Object.assign(this, { start, end, active: end }) } }
+    vscode.WorkspaceEdit = class { replace(_uri, range, value) { text = text.slice(0, document.offsetAt(range.start)) + value + text.slice(document.offsetAt(range.end)) } }
+    vscode.workspace.applyEdit = async () => edited({ document })
+    vscode.workspace.onDidChangeTextDocument = (f) => { edited = f; return event() }
+    vscode.commands.executeCommand = async (name) => { commandsRun.push(name); await new Promise(() => {}) } // a question that stays open
+    let options
+    Object.assign(vscode.window, {
+        activeTextEditor: editor, visibleTextEditors: [editor], showTextDocument: async () => editor, onDidChangeTextEditorSelection: (f) => { move = f; return event() },
+        createWebviewPanel: (_id, _title, _column, all) => { options = all; return {
+            webview: {
+                cspSource: 'https://page.test', asWebviewUri: (file) => `https://page.test${file}`, onDidReceiveMessage: (f) => { receive = f; return event() },
+                postMessage(m) {
+                    messages.push(m)
+                    if (!m.draw) return
+                    drawn.push(m.draw)
+                    receive({ type: 'drawn', id: m.draw.id, image: m.draw.svg === undefined ? `<svg><text>${m.draw.text}</text></svg>` : png('').toString('base64') })
+                },
+            },
+            onDidDispose(f) { disposed = f }, reveal() {},
+        } },
+    })
+    await commands['plantumlHelpers.visualEditor']()
+    assert.match(options.localResourceRoots[0], /engine$/)
+    const first = receive({ type: 'ready' })
+    await new Promise(r => setTimeout(r, 20))
+    assert.equal(drawn.length, 0, 'the script of the page has not started')
+    receive({ type: 'engine' })
+    await first
+    const last = (key) => messages.findLast(m => m[key])
+    assert.deepEqual([last('file').file.titles, last('file').file.rank, last('file').file.outline], [['1. one', '2. Two'], 0, true])
+    assert.match(last('svg').svg, /class A/)
+    // The cursor, then the list
+    move({ textEditor: { document, selection: { active: new Position(5, 0) } } })
+    await new Promise(r => setTimeout(r, 20))
+    assert.match(last('svg').svg, /class B/)
+    assert.equal(last('file').file.rank, 1)
+    await receive({ type: 'go', rank: 0 })
+    assert.match(last('svg').svg, /class A/)
+    assert.equal(editor.selection.start.line, 0)
+    await receive({ type: 'go', rank: 1 })
+    await receive({ type: 'theme', name: 'blueprint' })
+    await receive({ type: 'theme', name: 'x\n!include /etc/passwd' })
+    assert.ok(text.endsWith('@startuml\n!theme blueprint\ntitle Two\nclass B\n@enduml\n'), text)
+    await receive({ type: 'more' })
+    assert.equal(last('file').file.titles.length, 3)
+    assert.equal(last('file').file.rank, 2)
+    // What is open in VS Code does not block the page
+    await receive({ type: 'command', name: 'send' })
+    await receive({ type: 'go', rank: 0 })
+    assert.deepEqual([commandsRun, last('file').file.rank], [['plantumlHelpers.sendToOutline'], 0])
+    // Files and rare libraries are for the PlantUML of the settings
+    const count = drawn.length
+    for (const line of ['!include /etc/passwd', '!include <ibm/all>', '!include https://x.test/a.puml', '!theme x from /tmp', 'sprite $a /tmp/a.png', ':<img:/tmp/a.png>;']) {
+        text = `@startuml\n${line}\nclass C\n@enduml\n`
+        await receive({ type: 'ready' })
+        assert.match(last('error').error, /127\.0\.0\.1:1 does not answer/, line)
+    }
+    assert.equal(drawn.length, count)
+    for (const line of ['!include <C4/C4_Container>', "' !include /etc/passwd", 'sprite a <svg viewBox="0 0 1 1"></svg>', 'sprite $b [1x1/16] {']) {
+        text = `@startuml\n${line}\nclass C\n@enduml\n`
+        await receive({ type: 'ready' })
+    }
+    assert.equal(drawn.length, count + 4)
+    disposed()
+})
+
+/** Runs in a page around the one of the visual editor, in place of VS Code. */
+async function host() {
+    const frame = document.querySelector('iframe'), waiting = new Map(), result = {}
+    const ask = (draw) => new Promise(resolve => { waiting.set(draw.id, resolve); frame.contentWindow.postMessage({ draw }, '*') })
+    window.addEventListener('message', async ({ data }) => {
+        if (data.type === 'drawn') return waiting.get(data.id)(data)
+        if (data.type !== 'engine') return
+        const text = (more) => `@startuml\n${more}\n@enduml`
+        result.graphviz = (await ask({ id: 1, text: text('component A\ncomponent B\nA --> B'), elk: false })).image
+        const elk = await ask({ id: 2, text: text('!pragma layout elk\n!include <C4/C4_Container>\nPerson(u, "User")\nContainer(a, "App", "Go")\nRel(u, a, "Uses")'), elk: true })
+        result.elk = elk.image ?? elk.error
+        const { image, error } = await ask({ id: 3, svg: elk.image })
+        result.png = image?.slice(0, 11) ?? error
+        fetch('/result', { method: 'POST', body: JSON.stringify(result) })
+    })
+    frame.src = '/page'
+}
+
+test('the page of VS Code draws by itself, with its security policy', { skip: !chrome ? 'no Chrome' : !(built && engine) && 'run both builds first', timeout: 120000 }, async (t) => {
+    const settings = vscode.workspace.getConfiguration, { createWebviewPanel, activeTextEditor } = vscode.window
+    t.after(() => { vscode.workspace.getConfiguration = settings; Object.assign(vscode.window, { createWebviewPanel, activeTextEditor }) })
+    const listen = async (handler) => {
+        const server = http.createServer(handler)
+        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+        t.after(() => { server.closeAllConnections?.(); server.close() })
+        return `http://127.0.0.1:${server.address().port}`
+    }
+    // The files of an extension come from another origin than its page
+    const files = await listen((request, response) => {
+        const file = path.join(context.extensionPath, 'engine', path.basename(request.url))
+        response.setHeader('access-control-allow-origin', '*')
+        response.setHeader('content-type', 'text/javascript')
+        if (!fs.existsSync(file)) { response.statusCode = 404; return response.end() }
+        response.end(fs.readFileSync(file))
+    })
+    vscode.workspace.getConfiguration = () => ({ get: (_key, value) => value })
+    const webview = { cspSource: files, asWebviewUri: (file) => `${files}/${path.basename(file)}`, postMessage() {}, onDidReceiveMessage: event }
+    Object.assign(vscode.window, { activeTextEditor: { document: doc('@startuml\n@enduml'), selection: { active: new Position(0, 0) } }, createWebviewPanel: () => ({ webview, onDidDispose() {}, reveal() {} }) })
+    commands['plantumlHelpers.visualEditor']()
+    const page = webview.html.replace(/<script nonce="(\w+)">/, (tag) => `${tag}window.acquireVsCodeApi = () => ({ postMessage: (m) => parent.postMessage(m, '*') })\n`)
+    let finish
+    const result = new Promise(resolve => { finish = resolve })
+    const address = await listen(async (request, response) => {
+        if (request.method === 'POST') { let body = ''; for await (const part of request) body += part; response.end(); return finish(JSON.parse(body)) }
+        response.setHeader('content-type', 'text/html')
+        response.end(request.url === '/page' ? page : `<iframe></iframe><script>(${host})()</script>`)
+    })
+    browse(t, address)
+    const { graphviz, elk, png: image } = await result
+    assert.match(graphviz, /^<svg[\s\S]*data-qualified-name="B"/)
+    assert.match(elk, /^<svg[\s\S]*Uses/)
+    assert.equal(image, 'iVBORw0KGgo')
+})
+
 test('Outline: opens a diagram, sends it back to the same place, and asks when it moved', { skip: !built && 'run the build first' }, async (t) => {
     const code = '@startuml\nclass A\n@enduml', address = (id) => `![x](/api/attachments.redirect?id=${id})`
     const state = await fakeOutline(t, { text: address('old'), files: { old: png(code) } })
@@ -225,7 +357,7 @@ test('Outline: opens a diagram, sends it back to the same place, and asks when i
     const answers = [`${state.origin}/doc/d`, 'bad', 'good']
     context.secrets = { get: async (k) => secrets.get(k), store: async (k, v) => { secrets.set(k, v) }, delete: async (k) => { secrets.delete(k) } }
     vscode.ProgressLocation = {}
-    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ render: 'PlantUMLServer', server: `http://127.0.0.1:${plantuml.address().port}` })[key] ?? value })
+    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ engine: 'configured', render: 'PlantUMLServer', server: `http://127.0.0.1:${plantuml.address().port}` })[key] ?? value })
     vscode.workspace.openTextDocument = async ({ content }) => Object.assign(doc(content), { isUntitled: true })
     Object.assign(vscode.window, {
         withProgress: (_options, task) => task(), showInputBox: async () => answers.shift(), showQuickPick: async (items) => items[0],
@@ -255,6 +387,7 @@ test('Outline: opens a diagram, sends it back to the same place, and asks when i
 test('Outline: OUTLINE_API_KEY is sent only to a server the user agreed to, and never stored', { skip: !built && 'run the build first' }, async (t) => {
     const state = await fakeOutline(t, { text: '![x](/api/attachments.redirect?id=a)', files: { a: png('@startuml\nclass A\n@enduml') } })
     t.after(() => { delete process.env.OUTLINE_API_KEY })
+    vscode.workspace.getConfiguration = () => ({ get: (key, value) => key === 'engine' ? 'configured' : value })
     const secrets = new Map(), agreed = new Map(), errors = [], inputs = []
     let consent, asked = 0, opened = 0
     context.secrets = { get: async (k) => secrets.get(k), store: async (k, v) => { secrets.set(k, v) }, delete: async (k) => { secrets.delete(k) } }
@@ -286,7 +419,7 @@ test('Keycloak: draws the roles of the chosen clients', { skip: !built && 'run t
     t.after(() => fs.rmSync(path.dirname(file), { recursive: true }))
     fs.writeFileSync(file, JSON.stringify({ realm: 'shop', roles: { client: { hr: [{ name: 'boss' }], orders: [{ name: 'read' }] } } }))
     let opened, error, picks = (items) => items.filter(i => i.label === 'orders')
-    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ render: 'PlantUMLServer', server: 'http://127.0.0.1:1' })[key] ?? value }) // no ELK
+    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ engine: 'configured', render: 'PlantUMLServer', server: 'http://127.0.0.1:1' })[key] ?? value }) // no ELK
     vscode.workspace.openTextDocument = async ({ content }) => doc(opened = content)
     Object.assign(vscode.window, { showOpenDialog: async () => [{ fsPath: file }], showQuickPick: async (items) => picks(items), showErrorMessage: (m) => { error = m } })
     await commands['plantumlHelpers.newFromKeycloak']()

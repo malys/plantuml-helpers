@@ -185,3 +185,16 @@ test('new lines take the indentation of the diagram, not the one of its style', 
     const styled = plain.replace('@startuml\n', '@startuml\n<style>\nelement {\n  RoundCorner 8\n}\n</style>\n')
     assert.match(edit.addElement(styled, catalog, { shape: 'node', label: 'New', parent: 'g' }), /^\tnode "New" as new\w*$/m)
 })
+
+test('an online icon is written in the diagram once, and leaves with the last element that has it', () => {
+    const online = (name) => ({ lib: 'iconify', key: 'iconify/mdi', name, sprite: `mdi_${name}`, definition: `sprite mdi_${name} <svg viewBox="0 0 48 48"></svg>` })
+    const on = (text, alias, icon) => edit.setIcon(text, catalog, edit.parse(text, catalog).elements.get(alias), icon, [])
+    const start = '@startuml\nrectangle "A" as a\nrectangle "B" as b\n@enduml'
+    const both = on(on(start, 'a', online('key')), 'b', online('key'))
+    assert.equal(both, `@startuml\n${online('key').definition}\nrectangle "<$mdi_key>\\nA" as a\nrectangle "<$mdi_key>\\nB" as b\n@enduml`)
+    const one = on(both, 'a', online('lock'))
+    assert.ok(one.includes('sprite mdi_key ') && one.includes('sprite mdi_lock '))
+    const none = on(one, 'b', online('lock'))
+    assert.ok(!none.includes('mdi_key') && none.match(/sprite mdi_lock /g).length === 1)
+    assert.match(edit.addElement(start, catalog, { icon: online('key'), label: 'C', libraries: [] }), /^@startuml\nsprite mdi_key .*\n[^!]*rectangle "<\$mdi_key>\\nC" as c\n@enduml$/)
+})

@@ -3,21 +3,20 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { browse, chrome } from './fixtures/chrome.mjs'
+import { png } from './fixtures/outline.mjs'
 
 const require = createRequire(import.meta.url), root = fileURLToPath(new URL('..', import.meta.url))
-// Files of the page use the names of the built site
 const page = (file) => {
     const module = { exports: {} }
-    new Function('module', 'exports', 'require', fs.readFileSync(path.join(root, 'web', file), 'utf8'))(module, module.exports, (id) => require(path.join(root, 'vscode', id)))
+    new Function('module', 'exports', fs.readFileSync(path.join(root, 'web', file), 'utf8'))(module, module.exports)
     return module.exports
 }
-const { typeOf, errorOf, encode, runWith } = page('render.js'), { parseDot, layoutWith } = page('elk.js'), { pieces } = page('highlight.js')
+const { typeOf, errorOf, encode, runWith, withSource } = require('../vscode/render.js'), { parseDot, layoutWith } = require('../vscode/elk.js'), { pieces } = page('highlight.js')
 const label = (color, width, height) => `<<TABLE BGCOLOR="${color}" FIXEDSIZE="TRUE" WIDTH="${width}" HEIGHT="${height}"><TR><TD></TD></TR></TABLE>>`
 // As PlantUML 1.2026.10 writes it: a group with a title and a port, a state, a table with a named row, a use case
 const DOT = `digraph unix {
@@ -105,6 +104,13 @@ state x
     assert.ok(performance.now() - started < 5000, 'colouring is slow')
 })
 
+test('a PNG carries the code of its diagram', () => {
+    const text = '@startuml\nA -> é\n@enduml', image = Buffer.from(withSource(png(''), text)), size = image.readUInt32BE(33)
+    assert.equal(require('../vscode/cli.js').sourceOf(image), text)
+    assert.equal(image.length, 33 + 12 + size)
+    assert.equal(image.readUInt32BE(33 + 8 + size), zlib.crc32(image.subarray(37, 41 + size)))
+})
+
 test('a server gets the diagram, and says what is wrong', async (t) => {
     const text = '@startuml\nA -> é\n@enduml', encoded = await encode(text)
     const to = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_', from = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
@@ -123,7 +129,6 @@ test('a server gets the diagram, and says what is wrong', async (t) => {
     assert.deepEqual(await run('', text), { error: 'PlantUML failed: drawn in the page' })
 })
 
-const chrome = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && fs.existsSync(p))
 const site = path.join(root, 'site')
 
 /** Runs inside the page: draws with both layouts, edits as the visual editor does, undoes. */
@@ -133,6 +138,10 @@ async function scenario() {
         if (!e.data.test) return
         e.stopImmediatePropagation()
         if (e.data.test === 'look') return parent.postMessage({ look: getComputedStyle(document.querySelector('#canvas')).backgroundColor }, '*')
+        const byId = (id) => document.getElementById(id)
+        if (e.data.test === 'bar') return parent.postMessage({ bar: { titles: [...byId('list').options].map(o => o.text), one: byId('list').hidden, rank: byId('list').value, theme: byId('theme').value, themes: byId('theme').options.length > 30, outline: !byId('send').hidden } }, '*')
+        if (e.data.test === 'click') return byId(e.data.id).click()
+        if (e.data.test === 'change') { byId(e.data.id).value = e.data.value; return byId(e.data.id).dispatchEvent(new Event('change')) }
         const find = async (selector) => { for (;;) { const found = document.querySelector(selector); if (found) return found; await new Promise(r => setTimeout(r, 50)) } }
         ;(await find('#add:not(:disabled)')).click()
         ;(await find('#palette .grid button')).click()
@@ -199,43 +208,59 @@ async function scenario() {
         result.png = (await draw('png')).size > 1000
         type('@startuml\n!pragma layout elk\n!include <C4/C4_Container>\nPerson(u, "User")\nContainer(a, "App", "Go")\nRel(u, a, "Uses")\n@enduml\n')
         result.c4 = /Uses/.test(await (await draw('svg')).text())
+        // An icon of the online library, from a fake one
+        const fetched = window.fetch
+        window.fetch = async (url, options) => !String(url).startsWith('https://api.iconify.design/') ? fetched(url, options)
+            : Response.json(url.includes('/search?') ? { icons: ['mdi:key'], collections: {} } : { width: 24, height: 24, icons: { key: { body: '<path fill="#ff0000" d="M2 2h20v20H2z"/>' } } })
+        type(boxes)
+        act({ type: 'search', query: 'key', lib: 'iconify' })
+        await until('the online icon', () => $('text').value.includes('<$mdi_key>') || act({ type: 'icon', alias: 'B', icon: 'iconify/mdi key' }) && false)
+        const pictured = await (await draw('svg')).text()
+        result.online = [/^sprite mdi_key <svg /m.test($('text').value), /#ff0000|#F00\b/i.test(pictured)]
+        window.fetch = fetched
+        const inFrame = (message) => { $('visual').contentWindow.postMessage(message, '*'); return false }
+        const ask = (test) => new Promise(resolve => {
+            window.addEventListener('message', function heard({ data }) { if (data[test]) { window.removeEventListener('message', heard); resolve(data[test]) } })
+            inFrame({ test })
+        })
+        const bar = (what, check) => until(what, async () => { const now = await ask('bar'); return check(now) && now })
         // Several diagrams: the list, the cursor and the exports are about the same one
-        const change = (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event('change')) }
-        type('@startuml first\ncomponent One\n@enduml\n')
-        const single = $('list').hidden
-        $('more').click()
-        act({ type: 'add', kind: 'node', values: { label: 'Early' } }) // from the page of the first diagram: ignored
-        type($('text').value.replace('@startuml\n\n', '@startuml\ntitle Second\ncomponent Two\n'))
         const texts = async () => { const svg = await (await draw('svg')).text(); return ['One', 'Two'].filter(name => svg.includes(name)) }
-        const seen = [single, $('list').hidden, [...$('list').options].map(o => o.text), $('list').value, await texts()]
+        type('@startuml first\ncomponent One\n@enduml\n')
+        const seen = [(await bar('one diagram', b => b.titles[0] === '1. first')).one]
+        inFrame({ test: 'click', id: 'more' })
+        await bar('the added diagram', b => b.titles.length === 2 && b.rank === '1')
+        type($('text').value.replace('@startuml\n\n', '@startuml\ntitle Second\ncomponent Two\n'))
+        const both = await bar('the title', b => b.titles[1] === '2. Second')
+        seen.push(both.one, both.titles, both.rank, both.outline, await texts())
         await until('the shape in the second diagram', () => $('text').value.includes('Late') || act({ type: 'add', kind: 'node', values: { label: 'Late' } }) && false)
-        seen.push($('text').value.indexOf('Late') > $('text').value.indexOf('Second'), $('text').value.includes('Early'))
+        seen.push($('text').value.indexOf('Late') > $('text').value.indexOf('Second'))
         act({ type: 'undo' })
         await until('undo in the second diagram', () => !$('text').value.includes('Late'))
-        seen.push($('list').value)
+        await bar('the second diagram', b => b.rank === '1')
         $('text').setSelectionRange(3, 3)
-        await until('the first diagram', () => $('list').value === '0')
+        $('text').dispatchEvent(new Event('click'))
+        act({ type: 'add', kind: 'node', values: { label: 'Early' } }) // from the page of the second diagram: ignored
+        await bar('the first diagram', b => b.rank === '0')
         seen.push(await texts())
-        change('list', '1')
-        seen.push($('text').selectionStart === $('text').value.lastIndexOf('@startuml'), await texts())
+        inFrame({ test: 'change', id: 'list', value: '1' })
+        seen.push(await until('the diagram of the list', () => $('text').selectionStart === $('text').value.lastIndexOf('@startuml')), await texts(), $('text').value.includes('Early'))
         result.several = seen
         // A theme is for the diagram that is shown, and is in the exports
-        change('theme', 'blueprint')
-        const picture = await createImageBitmap(await draw('png')), pixel = new OffscreenCanvas(1, 1).getContext('2d')
+        await until('the theme', () => $('text').value.includes('!theme') || inFrame({ test: 'change', id: 'theme', value: 'blueprint' }))
+        const image = await draw('png'), picture = await createImageBitmap(image), pixel = new OffscreenCanvas(1, 1).getContext('2d')
         pixel.drawImage(picture, 0, 0)
-        result.theme = [$('theme').options.length > 30, /component One\n@enduml\n\n@startuml\n!theme blueprint\n/.test($('text').value), pixel.getImageData(0, 0, 1, 1).data[0] < 60]
-        change('list', '0')
-        result.theme.push($('theme').value)
-        change('list', '1')
-        result.theme.push($('theme').value)
-        change('theme', '')
-        result.theme.push($('text').value.includes('!theme'))
-        const inFrame = () => new Promise(resolve => {
-            window.addEventListener('message', function heard({ data }) { if (data.look) { window.removeEventListener('message', heard); resolve(data.look) } })
-            $('visual').contentWindow.postMessage({ test: 'look' }, '*')
-        })
+        result.theme = [(await ask('bar')).themes, /component One\n@enduml\n\n@startuml\n!theme blueprint\n/.test($('text').value), pixel.getImageData(0, 0, 1, 1).data[0] < 60]
+        result.code = (await image.text()).includes('plantuml\0\0\0\0\0@startuml\n!theme blueprint\n')
+        // The list changes at once, the theme when the editor answers
+        for (const [rank, theme] of [['0', ''], ['1', 'blueprint']]) {
+            inFrame({ test: 'change', id: 'list', value: rank })
+            result.theme.push((await bar(`the theme of diagram ${rank}`, b => b.rank === rank && b.theme === theme)).theme)
+        }
+        await until('no theme', () => !$('text').value.includes('!theme') || inFrame({ test: 'change', id: 'theme', value: '' }))
+        const change = (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event('change')) }
         result.look = []
-        for (const look of ['dark', 'light']) { change('look', look); result.look.push(getComputedStyle(document.body).backgroundColor, await inFrame()) }
+        for (const look of ['dark', 'light']) { change('look', look); result.look.push(getComputedStyle(document.body).backgroundColor, await ask('look')) }
         type('@startuml\nfoo bar baz\n@enduml\n')
         $('message').textContent = ''
         $('svg').click()
@@ -256,21 +281,12 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
         response.end(name === '/index.html' ? content.toString().replace('<script src="modules.js">', () => `<script>(${scenario})()</script><script src="modules.js">`) : content)
     })
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'web-'))
-    const browser = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore', detached: true })
-    t.after(async () => {
-        const closed = new Promise(resolve => browser.once('exit', resolve))
-        process.kill(-browser.pid, 'SIGKILL') // with its child processes, which write in the profile
-        await closed
-        server.closeAllConnections?.()
-        server.close()
-        // A folder left in the temporary files says nothing about the page
-        try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch (e) { t.diagnostic(e.message) }
-    })
+    t.after(() => { server.closeAllConnections?.(); server.close() })
+    browse(t, `http://127.0.0.1:${server.address().port}/`)
     const { failure, error, ...others } = await result
     assert.equal(failure, undefined)
-    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: ['text', 'horizontal', 50, 0], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true,
-        several: [true, false, ['1. first', '2. Second'], '1', ['Two'], true, false, '1', ['One'], true, ['Two']],
-        theme: [true, true, true, '', 'blueprint', false], look: ['rgb(30, 30, 30)', 'rgb(30, 30, 30)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'] })
+    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: ['text', 'horizontal', 50, 0], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true, online: [true, true],
+        several: [true, false, ['1. first', '2. Second'], '1', false, ['Two'], true, ['One'], true, ['Two'], false], code: true,
+        theme: [true, true, true, '', 'blueprint'], look: ['rgb(30, 30, 30)', 'rgb(30, 30, 30)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'] })
     assert.match(error, /line 2: .*Syntax Error/)
 })

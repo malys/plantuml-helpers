@@ -3,6 +3,7 @@
 /release/
 /site/
 /vscode/data/
+/vscode/engine/
 *.vsix
 
 .projectmem/events.jsonl

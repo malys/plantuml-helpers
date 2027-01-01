@@ -9,7 +9,7 @@ const core = require('./core.js')
 const { run, sourceOf } = require('./cli.js')
 const openVisualEditor = require('./visual.js')
 const { Outline, parseLink } = require('./outline.js')
-const { parseRealm, clientsOf, drawRealm } = require('./keycloak.js')
+const keycloak = require('./keycloak.js')
 
 const SELECTOR = { language: 'plantuml' }
 const KINDS = { p: vscode.CompletionItemKind.Function, f: vscode.CompletionItemKind.Method, c: vscode.CompletionItemKind.Constant }
@@ -261,6 +261,22 @@ function plantumlEnv() {
 const PLANTUML = '1.2026.10'
 const PLANTUML_SHA256 = 'e9bc9e6b2eb715e8c0c929f3dcb5fc1923be13f37599b09c293c66d354e88686'
 
+// PlantUML in JavaScript, for the page of the visual editor. Written by web/build.mjs
+const ENGINE = path.join(__dirname, 'engine')
+const hasEngine = () => vscode.workspace.getConfiguration('plantumlHelpers').get('engine', 'builtin') !== 'configured' && fs.existsSync(path.join(ENGINE, 'page.js'))
+/** Whether it can draw a text: it reads no file and no address, and has the most used libraries only. */
+function engineDraws(text) {
+    if (!hasEngine()) return false
+    const source = core.blankComments(text)
+    if (/%load_json|%getenv|<img(?!:?[ \t]*data:)|^[ \t]*(?:@start(?:board|ditaa|dot|files)\b|ditaa\b|!import\b|!includeurl\b|!includesub\b|!theme[ \t].*\bfrom\b|sprite[ \t]+\$?\w+[ \t]+[^\s[{<])/im.test(source)) return false
+    return [...source.matchAll(/^[ \t]*!include(?:_once|_many|def)?[ \t]+(.*)$/gm)].every(([, what]) => {
+        const library = what.match(/^<([\w.-]+)\//)?.[1].toLowerCase()
+        return library && fs.existsSync(path.join(ENGINE, `${library}.min.js`))
+    })
+}
+const visualEditor = () => openVisualEditor({ catalog: catalog(), libraries, plantumlEnv, outline: true,
+    ...(hasEngine() ? { engine: { folder: ENGINE, draws: engineDraws }, themes: JSON.parse(fs.readFileSync(path.join(ENGINE, 'themes.json'), 'utf8')) } : {}) })
+
 let elkWorksWith
 /** Asks the configured PlantUML to draw one box with ELK: versions, servers and Java all matter. Only a success is remembered. */
 async function supportsElk() {
@@ -322,7 +338,7 @@ async function rewrite(transform) {
 async function toggleElk(context) {
     let before
     const after = await rewrite(text => core.toggleElk(before = text))
-    if (!after || after.length < before.length || await supportsElk()) return
+    if (!after || after.length < before.length || engineDraws(after) || await supportsElk()) return
     const install = `Install PlantUML ${PLANTUML}`
     const answer = await vscode.window.showWarningMessage('The PlantUML in use cannot draw with ELK. The one bundled with the preview extension is too old.', install)
     if (answer === install) await installPlantuml(context)
@@ -344,8 +360,12 @@ function currentDiagram() {
 
 const withProgress = (title, task) => vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, task)
 
-/** Draws a diagram as a PNG, or throws. */
+/** Draws a diagram as a PNG, or throws. The engine of the extension runs in the visual editor, which opens if needed. */
 async function drawPng(document, block) {
+    if (engineDraws(block.text)) {
+        if (vscode.window.activeTextEditor?.document !== document) await vscode.window.showTextDocument(document)
+        return visualEditor().png(block.text.replace(/\r\n/g, '\n'))
+    }
     // PlantUML silently cuts images above 4096 pixels by default
     const env = { PLANTUML_LIMIT_SIZE: '16384', ...process.env, ...plantumlEnv() }
     const result = await run(document.fileName, block.text, 'png', env)
@@ -478,6 +498,7 @@ async function openFromOutline(context) {
         if (!pick) return
         const document = await openCode(pick.diagram.code)
         await rememberPlace(context, document, core.blocks(document.getText())[0], { ...place, attachment: pick.diagram.attachment })
+        visualEditor()
     } catch (e) {
         vscode.window.showErrorMessage(`Outline: ${e.message}`)
     }
@@ -518,20 +539,20 @@ async function sendToOutline(context) {
     }
 }
 
-/** Draws the groups and roles of a realm, from the JSON file that Keycloak exports. */
+/** Draws the users, groups and roles of realms, from the JSON files that Keycloak exports or imports. */
 async function newFromKeycloak() {
-    const file = (await vscode.window.showOpenDialog({ title: 'Export of a Keycloak realm', filters: { JSON: ['json'] } }))?.[0]
-    if (!file) return
+    const files = await vscode.window.showOpenDialog({ title: 'Export or import files of Keycloak', canSelectMany: true, filters: { JSON: ['json'] } })
+    if (!files?.length) return
     try {
-        const realm = parseRealm(fs.readFileSync(file.fsPath, 'utf8')), names = clientsOf(realm)
-        const clients = names.length ? (await vscode.window.showQuickPick(names.map(label => ({ label, picked: true })),
-            { canPickMany: true, placeHolder: 'Clients whose roles are shown' }))?.map(c => c.label) : []
-        if (!clients) return
-        const diagram = drawRealm(realm, clients)
-        const document = await vscode.workspace.openTextDocument({ language: 'plantuml', content: await supportsElk() ? core.toggleElk(diagram) : diagram })
+        const realms = keycloak.parseRealms(files.map(f => ({ name: f.fsPath, text: fs.readFileSync(f.fsPath, 'utf8') }))), choices = keycloak.choicesOf(realms)
+        const chosen = choices.length ? await vscode.window.showQuickPick(choices.map(c => ({ ...c, picked: true })),
+            { canPickMany: true, placeHolder: 'Clients whose roles are shown' }) : []
+        if (!chosen) return
+        const document = await vscode.workspace.openTextDocument({ language: 'plantuml', content: keycloak.drawRealms(realms, chosen, hasEngine() || await supportsElk()) })
         await vscode.window.showTextDocument(document)
+        visualEditor()
     } catch (e) {
-        vscode.window.showErrorMessage(`${path.basename(file.fsPath)}: ${e.message}`)
+        vscode.window.showErrorMessage(`${files.map(f => path.basename(f.fsPath)).join(', ')}: ${e.message}`)
     }
 }
 
@@ -600,7 +621,7 @@ function activate(context) {
         vscode.commands.registerCommand('plantumlHelpers.newDiagram', newDiagram),
         vscode.commands.registerCommand('plantumlHelpers.newFromKeycloak', newFromKeycloak),
         vscode.commands.registerCommand('plantumlHelpers.insertIcon', insertIcon),
-        vscode.commands.registerCommand('plantumlHelpers.visualEditor', () => void openVisualEditor({ catalog: catalog(), libraries, plantumlEnv })),
+        vscode.commands.registerCommand('plantumlHelpers.visualEditor', () => void visualEditor()),
         vscode.commands.registerCommand('plantumlHelpers.toggleElk', () => toggleElk(context)),
         vscode.commands.registerCommand('plantumlHelpers.cleanLayout', cleanLayout),
         vscode.commands.registerCommand('plantumlHelpers.toggleStyle', () => rewrite(core.toggleStyle)),

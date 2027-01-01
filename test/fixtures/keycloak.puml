@@ -1,0 +1,172 @@
+@startuml shop-roles
+!pragma layout elk
+<style>
+root {
+  FontColor #1E293B
+}
+element {
+  BackgroundColor #EFF6FF
+  LineColor #3B82F6
+  RoundCorner 8
+}
+group {
+  BackgroundColor #F8FAFC
+  LineColor #94A3B8
+}
+arrow {
+  LineColor #64748B
+}
+note {
+  BackgroundColor #FEF9C3
+  LineColor #EAB308
+}
+circle, activityBar {
+  BackgroundColor #1E293B
+  LineColor #1E293B
+}
+</style>
+
+title Roles of the realm shop
+
+actor "Support" as group1
+actor "Support / Paris" as group2
+actor "Support / Lead" as group3
+actor "Every user" as group4
+person "ana\nbob" as group5
+person "eve" as group6
+component "sync" as group7
+
+rectangle "Realm roles" {
+	rectangle "staff" as role1
+}
+rectangle "Client hr" {
+	rectangle "admin" as role2
+}
+rectangle "Client orders" {
+	rectangle "admin" as role3
+	rectangle "refund" as role4
+	rectangle "read" as role5
+	rectangle "own" as role6
+	rectangle "<i>no group</i>\na'~__b<U+0025>x()" as role7
+}
+
+role1 --> role5 : includes
+role1 --> role2 : includes
+group1 --> role1
+group2 --> group1 : inherits
+group3 --> group1 : inherits
+group3 --> role4
+group3 --> role3
+group4 --> role6
+group5 --> group3
+group6 --> role4
+group6 --> group2
+group7 --> role1
+@enduml
+
+@startuml shop-access-map
+<style>
+root {
+  FontColor #1E293B
+}
+element {
+  BackgroundColor #EFF6FF
+  LineColor #3B82F6
+  RoundCorner 8
+}
+group {
+  BackgroundColor #F8FAFC
+  LineColor #94A3B8
+}
+arrow {
+  LineColor #64748B
+}
+note {
+  BackgroundColor #FEF9C3
+  LineColor #EAB308
+}
+circle, activityBar {
+  BackgroundColor #1E293B
+  LineColor #1E293B
+}
+</style>
+left to right direction
+
+title Who gets what in the realm shop
+caption What is inside a group has all the rights of this group
+
+rectangle "<b>Support</b>" as who1 #DBEAFE;line:2563EB {
+	rectangle "<b>Paris</b>" as who2 #DBEAFE;line:2563EB {
+		person "eve" as who6 #FFFFFF;line:2563EB
+	}
+	rectangle "<b>Lead</b>" as who3 #DBEAFE;line:2563EB {
+		person "ana\nbob" as who5 #FFFFFF;line:2563EB
+	}
+}
+actor "Every user" as who4 #FFFFFF;line:C2410C
+component "sync" as who7 #FFFFFF;line:15803D
+
+rectangle "Realm roles" {
+	rectangle "staff" as role1
+}
+rectangle "Client hr" {
+	rectangle "admin" as role2
+}
+rectangle "Client orders" {
+	rectangle "admin" as role3
+	rectangle "refund" as role4
+	rectangle "read" as role5
+	rectangle "own" as role6
+}
+
+role1 -[#64748B,dashed]-> role5 : includes
+role1 -[#64748B,dashed]-> role2 : includes
+who1 -[#2563EB,thickness=2]-> role1
+who3 -[#2563EB,thickness=2]-> role4
+who3 -[#2563EB,thickness=2]-> role3
+who4 -[#C2410C,thickness=2]-> role6
+who6 -[#2563EB,thickness=2]-> role4
+who7 -[#15803D,thickness=2]-> role1
+@enduml
+
+@startuml shop-access-matrix
+
+title Access matrix of the realm shop
+
+label matrix [
+<color:#2563EB>●</color> given directly   <color:#1E3A8A>○</color> inherited from a group, or from a role that includes it
+The others also have the rights of <b>Every user</b>
+ 
+<size:16><b>Realm roles</b></size>
+|= |= staff |
+| <b>Support</b> |<#2563EB> <color:#FFFFFF>●</color> |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b> |<#DBEAFE> <color:#1E3A8A>○</color> |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b> |<#DBEAFE> <color:#1E3A8A>○</color> |
+| ana\nbob |<#DBEAFE> <color:#1E3A8A>○</color> |
+| eve |<#DBEAFE> <color:#1E3A8A>○</color> |
+| <i>service</i> sync |<#2563EB> <color:#FFFFFF>●</color> |
+ 
+<size:16><b>Client hr</b></size>
+|= |= admin |
+| <b>Support</b> |<#DBEAFE> <color:#1E3A8A>○</color> |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b> |<#DBEAFE> <color:#1E3A8A>○</color> |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b> |<#DBEAFE> <color:#1E3A8A>○</color> |
+| ana\nbob |<#DBEAFE> <color:#1E3A8A>○</color> |
+| eve |<#DBEAFE> <color:#1E3A8A>○</color> |
+| <i>service</i> sync |<#DBEAFE> <color:#1E3A8A>○</color> |
+ 
+<size:16><b>Client orders</b></size>
+|= |= admin |= refund |= read |= own |
+| Every user | | | |<#2563EB> <color:#FFFFFF>●</color> |
+| <b>Support</b> | | |<#DBEAFE> <color:#1E3A8A>○</color> | |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b> | | |<#DBEAFE> <color:#1E3A8A>○</color> | |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b> |<#2563EB> <color:#FFFFFF>●</color> |<#2563EB> <color:#FFFFFF>●</color> |<#DBEAFE> <color:#1E3A8A>○</color> | |
+| ana\nbob |<#DBEAFE> <color:#1E3A8A>○</color> |<#DBEAFE> <color:#1E3A8A>○</color> |<#DBEAFE> <color:#1E3A8A>○</color> | |
+| eve | |<#2563EB> <color:#FFFFFF>●</color> |<#DBEAFE> <color:#1E3A8A>○</color> | |
+| <i>service</i> sync | | |<#DBEAFE> <color:#1E3A8A>○</color> | |
+ 
+<i>Roles that nobody has here:</i>
+a'~__b<U+0025>x()
+ 
+]
+@enduml

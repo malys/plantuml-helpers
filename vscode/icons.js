@@ -71,4 +71,37 @@ async function pictures(catalog, icons, render) {
     return found
 }
 
-module.exports = { PROVIDERS, browse, pictures, labelOf, idOf }
+/** Icons of Iconify, a free service with more than 200 000 of them. Only the searched words are sent there. */
+const ONLINE = { lib: 'iconify', title: 'Online' }
+const ICONIFY = 'https://api.iconify.design'
+/** What PlantUML draws: the others, such as gradients and masks, give a wrong picture. */
+const DRAWN = /^(?:\s*<\/?(?:g|path|circle|ellipse|rect|line|polyline|polygon)(?:\s+[\w:-]+="[^"<>]*")*\s*\/?>)+\s*$/
+async function searchOnline(query, get = fetch) {
+    const ask = async (path) => {
+        const response = await get(`${ICONIFY}/${path}`, { signal: AbortSignal.timeout(10000) })
+        if (!response.ok) throw new Error(`it answered ${response.status}`)
+        return response.json()
+    }
+    const { icons = [], collections = {} } = await ask(`search?query=${encodeURIComponent(query)}&limit=64`)
+    const wanted = icons.map(i => i.split(':')).filter(parts => parts.length === 2 && parts.every(p => /^[a-z\d]+(?:-[a-z\d]+)*$/.test(p)))
+    const sets = new Map()
+    await Promise.all([...new Set(wanted.map(([set]) => set))].map(async (set) => {
+        // One set that does not answer must not hide the others
+        try { sets.set(set, await ask(`${set}.json?icons=${wanted.filter(w => w[0] === set).map(w => w[1]).join(',')}`)) } catch { /* its icons are not offered */ }
+    }))
+    return wanted.flatMap(([set, name]) => {
+        const found = sets.get(set), icon = found?.icons?.[name]
+        const body = String(icon?.body ?? '').replace(/\s+/g, ' '), width = icon?.width ?? found?.width ?? 16, height = icon?.height ?? found?.height ?? 16
+        // The JavaScript PlantUML fails on very long outlines
+        if (body.length > 7000 || !DRAWN.test(body) || body.includes('url(') || !(width > 0 && height > 0)) return []
+        // PlantUML takes the size of the viewBox: here the same for every icon
+        const scale = SIZE / Math.max(width, height), round = (n) => Math.round(n * 1000) / 1000
+        const svg = `viewBox="0 0 ${SIZE} ${SIZE}"><g transform="translate(${round((SIZE - width * scale) / 2)} ${round((SIZE - height * scale) / 2)}) scale(${round(scale)})">${body}</g></svg>`
+        const sprite = `${set}_${name}`.replace(/-/g, '_'), { name: title = set, license } = collections[set] ?? {}
+        return [{ lib: ONLINE.lib, key: `${ONLINE.lib}/${set}`, name, sprite, definition: `sprite ${sprite} <svg ${svg}`, origin: [title, license?.title].filter(Boolean).join(', '),
+            picture: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${svg}`)}` }]
+    })
+}
+const SIZE = 48
+
+module.exports = { PROVIDERS, ONLINE, browse, pictures, searchOnline, labelOf, idOf }
