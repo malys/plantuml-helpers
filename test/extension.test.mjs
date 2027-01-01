@@ -187,7 +187,7 @@ test('visual editor: renders, and turns actions into minimal text edits', { skip
     commands['plantumlHelpers.visualEditor']()
     assert.ok(!panel.webview.html.includes('NONCE'))
     await receive({ type: 'ready' })
-    assert.deepEqual(messages[0].file, { titles: ['1. Diagram'], rank: 0, theme: '', themes: [], outline: true })
+    assert.deepEqual(messages[0].file, { titles: ['1. Diagram'], rank: 0, theme: '', themes: [], outline: true, brand: null })
     assert.deepEqual(messages[1], { busy: true })
     const { svg, model } = messages[2]
     assert.match(svg, /<rect/)
@@ -216,6 +216,86 @@ test('visual editor: renders, and turns actions into minimal text edits', { skip
     await receive({ type: 'constructor' })
     assert.equal(edits.length, 6)
     server.close()
+})
+
+test('visual editor: one line, icons, beautify, tips and the look of a company', { skip: !built && 'run the build first' }, async (t) => {
+    const before = { ...vscode.window }, old = { settings: vscode.workspace.getConfiguration, changed: vscode.workspace.onDidChangeTextDocument, apply: vscode.workspace.applyEdit }
+    t.after(() => { Object.assign(vscode.workspace, { getConfiguration: old.settings, onDidChangeTextDocument: old.changed, applyEdit: old.apply }); Object.assign(vscode.window, before) })
+    let type = 'DESCRIPTION', draws = true
+    const server = http.createServer((_request, response) => response.end(draws ? `<svg data-diagram-type="${type}"><rect/></svg>` : 'nothing'))
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    t.after(() => server.close())
+    let text, brand, receive, edited, disposed
+    const messages = [], infos = [], updates = []
+    vscode.ConfigurationTarget = { Workspace: 'workspace', Global: 'global' }
+    vscode.workspace.getConfiguration = () => ({
+        get: (key, value) => ({ engine: 'configured', render: 'PlantUMLServer', server: `http://127.0.0.1:${server.address().port}`, brand })[key] ?? value,
+        inspect: () => ({}), update: async (key, value, target) => { updates.push([key, target]); brand = value },
+    })
+    vscode.Selection = class { constructor(start, end) { Object.assign(this, { start, end, active: end }) } }
+    vscode.WorkspaceEdit = class { replace(_uri, range, value) { text = text.slice(0, document.offsetAt(range.start)) + value + text.slice(document.offsetAt(range.end)) } }
+    vscode.workspace.applyEdit = async () => edited({ document })
+    vscode.workspace.onDidChangeTextDocument = (f) => { edited = f; return event() }
+    const document = { ...doc(''), fileName: '/project/order-flow.puml', getText: () => text, positionAt: (at) => doc(text).positionAt(at), offsetAt: (p) => doc(text).offsetAt(p) }
+    Object.assign(vscode.window, {
+        activeTextEditor: { document, selection: { active: new Position(0, 0) } }, visibleTextEditors: [], showInformationMessage: (m) => { infos.push(m) }, showWarningMessage: (m) => { infos.push(m) },
+        createWebviewPanel: () => ({ webview: { postMessage: (m) => messages.push(m), onDidReceiveMessage: (f) => { receive = f; return event() } }, onDidDispose(f) { disposed = f }, reveal() {} }),
+    })
+    const last = (key) => messages.findLast(m => m[key])?.[key]
+    /** Sends a message about a text, and answers the text after it. */
+    const act = async (start, message) => { text = start; await receive({ type: 'ready' }); await receive(message); return text }
+    text = '@startuml\n@enduml'
+    await commands['plantumlHelpers.visualEditor']()
+
+    // The first shapes come with the modern style, the next ones change nothing else
+    const first = await act('@startuml\n\n@enduml', { type: 'quick', text: 'User > API > PostgreSQL : reads' })
+    assert.match(first, /<style>[\s\S]*actor "User" as user\n[\s\S]*api --> postgresql : reads\n@enduml$/)
+    const box = '@startuml\r\nrectangle "API" as api\r\n@enduml'
+    assert.equal(await act(box, { type: 'quick', text: 'API > Web' }), box.replace('@enduml', 'rectangle "Web" as web\r\napi --> web\r\n@enduml'))
+    for (const bad of [5, '', null]) assert.equal(await act(box, { type: 'quick', text: bad }), box)
+    assert.deepEqual([last('model').quick, last('model').title, last('model').groups], [true, '', 0])
+    assert.match(await act(box.replace('API', 'Kafka'), { type: 'icons' }), /queue "<\$kafka-icon[^"]*Kafka" as api/)
+    await act(box, { type: 'icons' })
+    assert.match(infos.at(-1), /No other known product/)
+
+    // The cleaner diagram is shown first, and written only when it is accepted
+    const messy = '@startuml\r\nnode A\r\nA -left-> B\r\n@enduml'
+    assert.equal(await act(messy, { type: 'beautify' }), messy)
+    assert.match(last('proposal').image, /<svg/)
+    assert.ok(last('proposal').done.includes('manual placement removed'))
+    await receive({ type: 'accept' })
+    assert.match(text, /title Order flow\r\n[\s\S]*A --> B\r\n@enduml$/)
+    const clean = text
+    await receive({ type: 'accept' })
+    assert.equal(text, clean)
+    await receive({ type: 'beautify' })
+    assert.match(infos.at(-1), /already clean/)
+    draws = false
+    assert.equal(await act(messy, { type: 'beautify' }), messy)
+    assert.match(infos.at(-1), /cannot be drawn/)
+    draws = true
+
+    // What the tips offer
+    assert.equal(await act('@startuml\nA --> B\nB --> C : x\n@enduml', { type: 'labels', labels: [{ from: 'A', to: 'B', line: 1, label: 'asks' }, { from: 'B', to: 'C', line: 2, label: ' ' }, { from: 'A', to: 'Z', line: 1, label: 'no' }] }), '@startuml\nA --> B : asks\nB --> C : x\n@enduml')
+    assert.equal(await act('@startuml\nnode A #red\nnode B\nA -[#blue]-> B\n@enduml', { type: 'plain' }), '@startuml\nnode A\nnode B\nA --> B\n@enduml')
+    assert.equal(await act('@startuml\nnode A\n@enduml', { type: 'title', title: 'My\n!include x' }), '@startuml\ntitle My\\n!include x\nnode A\n@enduml')
+    const groups = '@startuml\npackage "P" as p {\n  node A\n  node C\n}\npackage "Q" as q {\n  node B\n  node D\n}\nA --> B\n@enduml'
+    assert.equal((await act(groups, { type: 'split' })).match(/@startuml/g).length, 3)
+    assert.ok(text.startsWith(groups))
+
+    // The look goes to every diagram of the file, and to the new ones
+    const file = 'intro\r\n@startuml\r\nnode A\r\n@enduml\r\n\r\n@startjson\r\n{}\r\n@endjson\r\n@startuml\r\nnode B\r\n@enduml\r\n'
+    const look = { color: '#0F766E', font: '', logo: '' }
+    await act(file, { type: 'brand', brand: look })
+    assert.deepEqual([text.match(/LineColor #0F766E/g).length >= 2, /[^\r]\n/.test(text), text.includes('@startjson\r\n{}\r\n@endjson'), updates], [true, false, true, [['brand', 'global']]])
+    assert.deepEqual(last('file').brand, look)
+    await receive({ type: 'brand', brand: { color: '#fff\n!include x' } })
+    assert.deepEqual(brand, look)
+    await receive({ type: 'more' })
+    assert.ok(text.trimEnd().split('@startuml').at(-1).includes('#0F766E'))
+    await act(text.slice(0, text.lastIndexOf('@startuml')), { type: 'brand', brand: null })
+    assert.equal(text.trimEnd(), file.trimEnd())
+    disposed()
 })
 
 const engine = fs.existsSync(new URL('../vscode/engine/page.js', import.meta.url))
@@ -425,10 +505,35 @@ test('Keycloak: draws the roles of the chosen clients', { skip: !built && 'run t
     await commands['plantumlHelpers.newFromKeycloak']()
     assert.ok(opened.includes('shop-client-orders') && !opened.includes('shop-client-hr'))
     opened = undefined
+    await commands['plantumlHelpers.newFromFiles']() // the same questions
+    assert.ok(opened.includes('shop-client-orders') && !opened.includes('shop-client-hr'))
+    opened = undefined
     picks = () => undefined // cancelled
     await commands['plantumlHelpers.newFromKeycloak']()
     assert.deepEqual([opened, error], [undefined, undefined])
     fs.writeFileSync(file, '{}')
     await commands['plantumlHelpers.newFromKeycloak']()
     assert.match(error, /realm\.json: .*not the export/)
+})
+
+test('new diagram from files, and a link to the web editor', { skip: !(built && engine) && 'run both builds first' }, async (t) => {
+    const settings = vscode.workspace.getConfiguration
+    t.after(() => { vscode.workspace.getConfiguration = settings })
+    const file = fileURLToPath(new URL('fixtures/imports/docker-compose.yml', import.meta.url))
+    let opened, error, copied, info, picked = [{ fsPath: file }]
+    vscode.workspace.getConfiguration = () => ({ get: (key, value) => ({ engine: 'configured', render: 'PlantUMLServer', server: 'http://127.0.0.1:1', brand: { color: '#0F766E' } })[key] ?? value })
+    vscode.workspace.openTextDocument = async ({ content }) => doc(opened = content)
+    vscode.env = { clipboard: { writeText: async (text) => { copied = text } } }
+    Object.assign(vscode.window, { showOpenDialog: async () => picked, showErrorMessage: (m) => { error = m }, showInformationMessage: (m) => { info = m },
+        showTextDocument: async (document) => { vscode.window.activeTextEditor = { document, selection: { active: new Position(0, 0) } } } })
+    await commands['plantumlHelpers.newFromFiles']()
+    assert.equal(error, undefined)
+    assert.match(opened, /LineColor #0F766E[\s\S]*web --> api : port 8080/)
+    await commands['plantumlHelpers.copyLink']()
+    const values = new URLSearchParams(new URL(copied).hash.slice(1))
+    assert.deepEqual([await require('./render.js').decode(values.get('d')), values.get('n')], [opened, 'a.puml'])
+    assert.match(info, /can read the whole file/)
+    picked = [{ fsPath: fileURLToPath(new URL('../package.json', import.meta.url)) }]
+    await commands['plantumlHelpers.newFromFiles']()
+    assert.match(error, /^package\.json: /)
 })

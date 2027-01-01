@@ -1,0 +1,27 @@
+openapi: 3.0.3
+info: { title: Pet shop, version: 1.2.0 }
+servers: [{ url: "https://api.example.com/v1" }]
+paths:
+  /pets:
+    get: { tags: [Pets], summary: List the pets }
+    post: { tags: [Pets], summary: Add a pet }
+  /pets/{id}:
+    get: { tags: [Pets], summary: Read a pet }
+    delete: { tags: [Pets], summary: Remove a pet, deprecated: true }
+  /orders:
+    get: { tags: [Orders], summary: List the orders }
+    post: { tags: [Orders], summary: Buy pets }
+  /login:
+    post: { operationId: login }
+components:
+  securitySchemes: { token: { type: http, scheme: bearer } }
+  schemas:
+    Animal: { type: object, required: [name], properties: { name: { type: string } } }
+    Pet:
+      allOf:
+        - $ref: "#/components/schemas/Animal"
+        - type: object
+          required: [id]
+          properties: { id: { type: integer, format: int64 }, status: { $ref: "#/components/schemas/Status" }, tags: { type: array, items: { type: string } } }
+    Status: { type: string, enum: [free, sold] }
+    Order: { type: object, required: [pets], properties: { pets: { type: array, items: { $ref: "#/components/schemas/Pet" } }, bought: { type: string, format: date } } }

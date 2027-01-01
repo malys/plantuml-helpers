@@ -22,6 +22,20 @@ const parts = ['plantuml.js', 'viz-global.js', 'themes.js', 'emoji.js', 'openico
 const rare = /^(?:adaml|awslib10|awslib20|bootstrap1|ibm|material2|osa)/
 /** Only loaded for the first diagram with ELK. */
 const elk = asModule('elk-worker', read('node_modules/elkjs/lib/elk-worker.min.js'))
+/** The module that reads YAML, for the import of files: its parts call each other by their relative path. */
+const yaml = (() => {
+    const folder = path.join(root, 'node_modules/yaml/dist'), parts = []
+    const visit = (file) => {
+        if (parts.some(([name]) => name === file)) return
+        const code = fs.readFileSync(path.join(folder, file), 'utf8').replace(/require\('(\.[^']+)'\)/g, (_, to) => `require('${path.posix.join(path.posix.dirname(file), to)}')`)
+        parts.push([file, code])
+        for (const [, to] of code.matchAll(/require\('([^']+\.js)'\)/g)) visit(to)
+    }
+    visit('index.js')
+    return `/*\n${fs.readFileSync(path.join(root, 'node_modules/yaml/LICENSE'), 'utf8')}*/\nconst parts = {\n${parts.map(([name, code]) => `${JSON.stringify(name)}: (module, exports, require) => {\n${code}\n}`).join(',\n')}\n}
+const loaded = {}, load = (id) => { if (!loaded[id]) { loaded[id] = { exports: {} }; parts[id](loaded[id], loaded[id].exports, load) } return loaded[id].exports }
+module.exports = load('index.js')\n`
+})()
 // The themes this version of PlantUML has
 const themes = [...fs.readFileSync(path.join(engine, 'themes.js'), 'utf8').matchAll(/PLANTUML_THEMES\["([\w-]+)"\]=/g)].map(m => m[1]).filter(name => name !== '_none_')
 
@@ -36,7 +50,8 @@ fs.rmSync(site, { recursive: true, force: true })
 writeEngine(path.join(site, 'engine'), [...parts, ...libraries])
 fs.writeFileSync(path.join(site, 'modules.js'), [
     'const MODULES = {}\n',
-    ...shared('core', 'edit', 'lines', 'icons', 'keycloak', 'visual', 'elk', 'render', 'draw'),
+    ...shared('core', 'edit', 'lines', 'icons', 'assist', 'imports', 'keycloak', 'visual', 'elk', 'render', 'draw'),
+    asModule('./yaml.js', yaml),
     asModule('./highlight.js', read('web/highlight.js')),
     asModule('./snippets/architecture.json', `module.exports = ${read('vscode/snippets/architecture.json')}`),
     `MODULES.themes = ${JSON.stringify(themes)}\n`,
@@ -47,6 +62,7 @@ fs.copyFileSync(path.join(root, 'vscode/data/catalog.json'), path.join(site, 'ca
 
 fs.rmSync(extension, { recursive: true, force: true })
 writeEngine(extension, [...parts, ...libraries.filter(f => !rare.test(f))])
+fs.writeFileSync(path.join(extension, 'yaml.js'), yaml)
 fs.writeFileSync(path.join(extension, 'themes.json'), JSON.stringify(themes))
 fs.writeFileSync(path.join(extension, 'page.js'), [
     'const MODULES = {}\n', ...shared('core', 'elk', 'draw', 'page'),

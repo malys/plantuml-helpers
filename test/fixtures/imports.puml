@@ -1,0 +1,349 @@
+@startuml web-shop
+!pragma layout elk
+!include <logos/nginx>
+!include <logos/python>
+!include <logos/postgresql>
+!include <logos/redis>
+!include <logos/kafka-icon>
+!include <logos/mongodb-icon>
+!include <cloudinsight/keycloak>
+<style>
+root {
+  FontColor #1E293B
+}
+element {
+  BackgroundColor #EFF6FF
+  LineColor #3B82F6
+  RoundCorner 8
+}
+group {
+  BackgroundColor #F8FAFC
+  LineColor #94A3B8
+}
+arrow {
+  LineColor #64748B
+}
+note {
+  BackgroundColor #FEF9C3
+  LineColor #EAB308
+}
+circle, activityBar {
+  BackgroundColor #1E293B
+  LineColor #1E293B
+}
+</style>
+skinparam defaultTextAlignment center
+title web shop
+
+cloud "Outside" as outside
+
+frame "network front" {
+	rectangle "<b>proxy</b>\n<color:#64748B>traefik:v3</color>" as proxy
+	rectangle "<$nginx,color=#009639>\n<b>web</b>\n<color:#64748B>registry.example.com/shop/web-nginx:latest</color>" as web
+}
+frame "networks back, front" {
+	rectangle "<b>api</b>\n<color:#64748B>built from ./api</color>" as api
+}
+frame "network back" {
+	rectangle "<$python,color=#3776AB>\n<b>worker</b>\n<color:#64748B>python:3.13-slim</color>" as worker
+	database "<$postgresql,color=#336791>\n<b>db</b>\n<color:#64748B>postgres:16</color>\n<color:#64748B>volume pgdata</color>" as db
+	database "<$redis,color=#C6302B>\n<b>cache</b>\n<color:#64748B>redis:7</color>" as cache
+	queue "<$kafka-icon,color=#231F20>\n<b>kafka</b>\n<color:#64748B>bitnami/kafka:3</color>" as kafka
+	database "<$mongodb-icon,color=#3F9142>\n<b>mongo</b>\n<color:#64748B>mongo:7</color>" as mongo
+	rectangle "<$keycloak,color=#4D4D4D>\n<b>auth</b>\n<color:#64748B>quay.io/keycloak/keycloak:26</color>" as auth
+}
+
+outside --> proxy : port 80, 8443
+proxy --> web
+web --> api : port 8080
+api --> db : port 5432
+api --> kafka : port 9092
+api --> cache
+api --> auth
+worker --> kafka : port 9092
+worker --> mongo
+@enduml
+
+@startuml kubernetes
+!pragma layout elk
+!include <logos/nginx>
+!include <logos/nodejs-icon>
+!include <logos/postgresql>
+<style>
+root {
+  FontColor #1E293B
+}
+element {
+  BackgroundColor #EFF6FF
+  LineColor #3B82F6
+  RoundCorner 8
+}
+group {
+  BackgroundColor #F8FAFC
+  LineColor #94A3B8
+}
+arrow {
+  LineColor #64748B
+}
+note {
+  BackgroundColor #FEF9C3
+  LineColor #EAB308
+}
+circle, activityBar {
+  BackgroundColor #1E293B
+  LineColor #1E293B
+}
+</style>
+skinparam defaultTextAlignment center
+title Kubernetes
+
+cloud "Outside" as outside
+
+frame "namespace shop" {
+	boundary "<b>shop</b>\n<color:#64748B>Ingress</color>" as shop_ingress
+	hexagon "<b>web</b>\n<color:#64748B>Service</color>" as web_service
+	hexagon "<b>api</b>\n<color:#64748B>Service</color>" as api_service
+	rectangle "<$nginx,color=#009639>\n<b>web</b>\n<color:#64748B>Deployment × 2</color>\n<color:#64748B>nginx:1.27</color>" as web_deployment
+	rectangle "<$nodejs-icon,color=#3C873A>\n<b>api</b>\n<color:#64748B>Deployment × 3</color>\n<color:#64748B>registry.example.com/shop/api-nodejs:4</color>" as api_deployment
+	file "<b>api-config</b>\n<color:#64748B>ConfigMap</color>" as apiconfig_configmap
+	file "<b>api-secret</b>\n<color:#64748B>Secret</color>" as apisecret_secret
+}
+frame "namespace data" {
+	hexagon "<b>postgres</b>\n<color:#64748B>Service</color>" as postgres_service
+	database "<$postgresql,color=#336791>\n<b>postgres</b>\n<color:#64748B>StatefulSet</color>\n<color:#64748B>postgres:16</color>" as postgres_statefulset
+	storage "<b>pgdata</b>\n<color:#64748B>PersistentVolumeClaim</color>" as pgdata_persistentvolumeclaim
+}
+
+outside --> shop_ingress : shop.example.com
+shop_ingress --> web_service
+shop_ingress --> api_service : /api
+web_service --> web_deployment
+api_service --> api_deployment
+postgres_service --> postgres_statefulset
+api_deployment ..> apisecret_secret
+api_deployment ..> apiconfig_configmap
+api_deployment --> postgres_service : port 5432
+postgres_statefulset ..> pgdata_persistentvolumeclaim
+
+legend right
+<b>Also in these files</b>
+Autoscaler: api, api × 2 to 6
+ServiceAccount: deployer
+end legend
+@enduml
+
+@startuml shop
+!pragma layout elk
+<style>
+root {
+  FontColor #1E293B
+}
+element {
+  BackgroundColor #EFF6FF
+  LineColor #3B82F6
+  RoundCorner 8
+}
+group {
+  BackgroundColor #F8FAFC
+  LineColor #94A3B8
+}
+arrow {
+  LineColor #64748B
+}
+note {
+  BackgroundColor #FEF9C3
+  LineColor #EAB308
+}
+circle, activityBar {
+  BackgroundColor #1E293B
+  LineColor #1E293B
+}
+</style>
+hide circle
+hide empty members
+title shop
+
+entity "customers" as customers {
+	* id : bigserial <<PK>>
+	--
+	* email : varchar(255)
+	  name : text
+	* created_at : timestamp with time zone
+}
+entity "orders" as orders {
+	* id : bigint unsigned <<PK>>
+	--
+	* customer_id : bigint <<FK>>
+	  coupon_id : int <<FK>>
+	* total : decimal(10, 2)
+}
+entity "order_lines" as order_lines {
+	* order_id : bigint <<PK>> <<FK>>
+	* product_id : bigint <<PK>> <<FK>>
+	--
+	* quantity : int
+}
+entity "products" as products {
+	* id : bigint <<PK>>
+	--
+	* label : text
+}
+entity "coupons" as coupons {
+	* id : int <<PK>>
+	--
+	  code : varchar(20)
+}
+entity "invoices" as invoices {
+	* id : int <<PK>>
+	--
+	* order_id : bigint <<FK>>
+}
+
+coupons |o--o{ orders : coupon_id
+customers ||--o{ orders : customer_id
+orders ||--o{ order_lines : order_id
+products ||--o{ order_lines : product_id
+orders ||--o| invoices : order_id
+@enduml
+
+@startuml pet-shop-endpoints
+<style>
+root {
+  FontColor #1E293B
+}
+element {
+  BackgroundColor #EFF6FF
+  LineColor #3B82F6
+  RoundCorner 8
+}
+group {
+  BackgroundColor #F8FAFC
+  LineColor #94A3B8
+}
+arrow {
+  LineColor #64748B
+}
+note {
+  BackgroundColor #FEF9C3
+  LineColor #EAB308
+}
+circle, activityBar {
+  BackgroundColor #1E293B
+  LineColor #1E293B
+}
+</style>
+left to right direction
+skinparam nodesep 12
+title Pet shop - endpoints
+
+rectangle "<b>Pet shop</b>\n<color:#64748B>version 1.2.0</color>\n<color:#64748B>https:~//api.example.com/v1</color>\n<color:#64748B>access: token (http, bearer)</color>" as api
+
+rectangle "<b>Pets</b>\n<color:#2563EB><b>GET</b></color> /pets  <color:#64748B>List the pets</color>\n<color:#15803D><b>POST</b></color> /pets  <color:#64748B>Add a pet</color>\n<color:#2563EB><b>GET</b></color> /pets/{id}  <color:#64748B>Read a pet</color>\n<color:#DC2626><b>DELETE</b></color> <s>/pets/{id}</s>  <color:#64748B>Remove a pet</color>" as pets
+api --> pets
+rectangle "<b>Orders</b>\n<color:#2563EB><b>GET</b></color> /orders  <color:#64748B>List the orders</color>\n<color:#15803D><b>POST</b></color> /orders  <color:#64748B>Buy pets</color>" as orders
+api --> orders
+rectangle "<b>login</b>\n<color:#15803D><b>POST</b></color> /login  <color:#64748B>login</color>" as login
+api --> login
+@enduml
+
+@startuml pet-shop-data
+!pragma layout elk
+<style>
+root {
+  FontColor #1E293B
+}
+element {
+  BackgroundColor #EFF6FF
+  LineColor #3B82F6
+  RoundCorner 8
+}
+group {
+  BackgroundColor #F8FAFC
+  LineColor #94A3B8
+}
+arrow {
+  LineColor #64748B
+}
+note {
+  BackgroundColor #FEF9C3
+  LineColor #EAB308
+}
+circle, activityBar {
+  BackgroundColor #1E293B
+  LineColor #1E293B
+}
+</style>
+hide circle
+hide empty members
+title Pet shop - data
+
+class "Animal" as animal {
+	{field} * name : string
+}
+class "Pet" as pet {
+	{field} * id : integer (int64)
+	{field}   status : Status
+	{field}   tags : string[]
+}
+enum "Status" as status {
+	free
+	sold
+}
+class "Order" as order {
+	{field} * pets : Pet[]
+	{field}   bought : string (date)
+}
+
+animal <|-- pet
+pet --> status : status
+order --> "*" pet : pets
+@enduml
+
+@startuml
+!include <logos/react>
+!include <logos/spring-icon>
+!include <logos/postgresql>
+!include <logos/redis>
+!include <logos/kafka-icon>
+skinparam defaultTextAlignment center
+' brand: begin
+<style>
+root {
+  FontColor #1E293B
+  FontName Georgia
+}
+element {
+  BackgroundColor #E7F1F1
+  LineColor #0F766E
+  RoundCorner 8
+}
+group {
+  BackgroundColor #F8FBFB
+  LineColor #87BBB7
+}
+arrow {
+  LineColor #4B9892
+}
+note {
+  BackgroundColor #FEF9C3
+  LineColor #EAB308
+}
+circle, activityBar {
+  BackgroundColor #1E293B
+  LineColor #1E293B
+}
+</style>
+left header <img:data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAAhKDveksOjmAAAAAElFTkSuQmCC>
+' brand: end
+actor "Customer" as customer
+rectangle "<$react,color=#0A7EA4>\nReact" as react
+rectangle "<$spring-icon,color=#5FA134>\nSpring Boot" as spring_boot
+database "<$postgresql,color=#336791>\nPostgreSQL" as postgresql
+database "<$redis,color=#C6302B>\nRedis" as redis
+queue "<$kafka-icon,color=#231F20>\nKafka" as kafka
+customer --> react
+react --> spring_boot
+spring_boot --> postgresql : uses
+spring_boot --> redis : uses
+spring_boot --> kafka : uses
+@enduml

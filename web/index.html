@@ -24,8 +24,8 @@ main { flex: 1; min-height: 0; display: flex; }
 #split { flex: none; width: 7px; cursor: col-resize; touch-action: none; background: #ccc; }
 #split:hover, #split:focus-visible { background: #0078d4; }
 /* Not display: none, which would lose the place in the text */
-.closed #code, .full #code { width: 0; height: auto; visibility: hidden; }
-.full header, .full #split { display: none; }
+.closed #code, .full #code, .presenting #code { width: 0; height: auto; visibility: hidden; }
+.full header, .full #split, .presenting header, .presenting #split { display: none; }
 /* The colours are drawn under the text area, whose own text is transparent: both need the same letters at the same place */
 #text, #colors { margin: 0; padding: 10px; border: 0; font: 13px/1.5 ui-monospace, Consolas, monospace; font-variant-ligatures: none; letter-spacing: 0; white-space: pre; tab-size: 2; }
 #text { display: block; position: relative; width: 100%; height: 100%; overflow: auto; resize: none; color: transparent; caret-color: #222; background: none; }
@@ -74,7 +74,7 @@ main { flex: 1; min-height: 0; display: flex; }
     main { flex-direction: column; }
     #code { width: auto; height: var(--code, 34%); }
     #split { width: auto; height: 11px; cursor: row-resize; }
-    .closed #code, .full #code { width: auto; height: 0; }
+    .closed #code, .full #code, .presenting #code { width: auto; height: 0; }
 }
 </style>
 </head>
@@ -83,12 +83,14 @@ main { flex: 1; min-height: 0; display: flex; }
 <h1>PlantUML Helpers</h1>
 <button id="new">New</button>
 <button id="open" title="Open a PlantUML file">Open</button>
-<button id="keycloak" title="Draw the users, groups and roles of a realm, from the JSON files that Keycloak exports or imports">Import Keycloak</button>
+<button id="import" title="Draw the files of a project: docker-compose, Kubernetes, SQL (CREATE TABLE), OpenAPI or Swagger, and the realms that Keycloak exports or imports. They stay in this browser">Import Docker, K8s, SQL, OpenAPI, Keycloak</button>
 <input id="file" type="file" accept=".puml,.plantuml,.pu,.iuml,.wsd,.txt,.json" multiple hidden>
 <input id="name" aria-label="File name" size="18">
 <button id="puml">Save .puml</button>
 <button id="svg">SVG</button>
 <button id="png">PNG</button>
+<button id="copy" title="Copy the diagram as an image, to paste it with Ctrl+V in a message, a mail or a slide">Copy image</button>
+<button id="share" title="Copy a link with the whole file in it. Nothing is sent to a server, but whoever has the link can read the diagrams">Copy link</button>
 <button id="full" title="The diagram alone, on the whole screen. Esc comes back">Full screen</button>
 <label>Editor <select id="look"><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 <label>Server (optional) <input id="server" type="url" placeholder="https://plantuml.example.com" aria-describedby="privacy"></label>

@@ -426,20 +426,50 @@ function toggleElk(blockText) {
     return engine === 'elk' ? text : text.replace(/\n/, '\n!pragma layout elk\n')
 }
 
+const usesElk = (blockText) => blockText.match(REGEX_PRAGMA)?.[1] === 'elk'
+
 /** Adds the common style after the includes, or removes it. */
 function toggleStyle(blockText) {
     if (blockText.includes(STYLE)) return blockText.replace(`${STYLE}\n`, '')
+    blockText = setBrand(blockText, null)
     const at = includeOffset(blockText)
     return `${blockText.slice(0, at)}${STYLE}\n${blockText.slice(at)}`
 }
 
 const REGEX_THEME = /^[ \t]*!theme[ \t]+(\S+)[^\n]*\n/m
 /** The theme that gives its colours to a diagram. The common style hides all the colours of a theme. */
-const themeOf = (blockText) => blockText.includes(STYLE) ? '' : blockText.match(REGEX_THEME)?.[1] ?? ''
+const themeOf = (blockText) => blockText.includes(STYLE) || hasBrand(blockText) ? '' : blockText.match(REGEX_THEME)?.[1] ?? ''
 /** Sets the theme, or removes it when `name` is empty. After the includes: C4 would replace its colours. */
 function setTheme(blockText, name) {
-    const text = blockText.replace(new RegExp(REGEX_THEME, 'gm'), '').replace(name ? `${STYLE}\n` : '', ''), at = includeOffset(text)
+    const text = (name ? setBrand(blockText, null) : blockText).replace(new RegExp(REGEX_THEME, 'gm'), '').replace(name ? `${STYLE}\n` : '', ''), at = includeOffset(text)
     return name ? `${text.slice(0, at)}!theme ${name}\n${text.slice(at)}` : text
+}
+
+const REGEX_BRAND = /^' brand: begin\n[\s\S]*?^' brand: end\n/m
+const hasBrand = (blockText) => REGEX_BRAND.test(blockText)
+/** The colours, the font and the logo of a company, as they can be written in a diagram, or null. Never trust where they come from. */
+function readBrand(value) {
+    const { color, font = '', logo = '' } = value ?? {}
+    if (!/^#[0-9a-f]{6}$/i.test(color ?? '')) return null
+    return { color, font: /^[\p{L}\d _-]{1,40}$/u.test(font) ? font : '', logo: /^data:image\/png;base64,[\w+/=]{1,80000}$/.test(logo) ? logo : '' }
+}
+/** Gives a diagram the look of a company instead of any other, or removes it when `brand` is null. */
+function setBrand(blockText, brand) {
+    const text = blockText.replace(REGEX_BRAND, '')
+    brand = readBrand(brand)
+    if (!brand) return text
+    const mix = (share) => `#${[1, 3, 5].map(i => Math.round(255 - (255 - parseInt(brand.color.slice(i, i + 2), 16)) * share).toString(16).padStart(2, '0')).join('').toUpperCase()}`
+    const style = STYLE.replace('#EFF6FF', mix(.1)).replace('#3B82F6', brand.color).replace('#F8FAFC', mix(.03)).replace('#94A3B8', mix(.5)).replace('#64748B', mix(.75))
+        .replace('  FontColor #1E293B\n', `  FontColor #1E293B\n${brand.font ? `  FontName ${brand.font}\n` : ''}`)
+    const bare = setTheme(text, '').replace(`${STYLE}\n`, ''), at = includeOffset(bare)
+    return `${bare.slice(0, at)}' brand: begin\n${style}\n${brand.logo ? `left header <img:${brand.logo}>\n` : ''}' brand: end\n${bare.slice(at)}`
+}
+
+const REGEX_TITLE = /^[ \t]*title[ \t]+(\S.*)$/m
+const titleOf = (blockText) => blockText.match(REGEX_TITLE)?.[1].trim() ?? (/^[ \t]*title[ \t]*$/m.test(blockText) ? ' ' : '')
+function setTitle(blockText, title) {
+    const line = `title ${title.replace(/\s*\n\s*/g, '\\n').trim()}`, at = includeOffset(blockText)
+    return REGEX_TITLE.test(blockText) ? blockText.replace(REGEX_TITLE, () => line) : `${blockText.slice(0, at)}${line}\n${blockText.slice(at)}`
 }
 
 // An arrow with a direction: `-R->`, `.up.>`, `-[#red]left->`, `<==D==>`
@@ -474,4 +504,4 @@ function change(before, after) {
     return { from, to: before.length - to, text: after.slice(from, after.length - to) }
 }
 
-module.exports = { STYLE, stepOf, toggleElk, toggleStyle, themeOf, setTheme, cleanLayout, change, Catalog, DEFAULT_LIBRARIES, blockAt, blocks, includeOffset, splitArgs, paramsOf, paramName, callSnippet, iconSnippet, iconInsertion, expand, bestSignature, blankComments, isContainer, callAt, activeParameter, lint }
+module.exports = { usesElk, hasBrand, readBrand, setBrand, titleOf, setTitle, STYLE, stepOf, toggleElk, toggleStyle, themeOf, setTheme, cleanLayout, change, Catalog, DEFAULT_LIBRARIES, blockAt, blocks, includeOffset, splitArgs, paramsOf, paramName, callSnippet, iconSnippet, iconInsertion, expand, bestSignature, blankComments, isContainer, callAt, activeParameter, lint }

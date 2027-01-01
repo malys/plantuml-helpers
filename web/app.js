@@ -2,8 +2,11 @@
 const $ = (id) => document.getElementById(id)
 const area = $('text'), frame = $('visual')
 const EMPTY = '@startuml\n\n@enduml\n'
-const stored = (key) => { try { return localStorage.getItem(`plantuml-helpers.${key}`) } catch { return null } }
-const store = (key, value) => { try { localStorage.setItem(`plantuml-helpers.${key}`, value) } catch { /* private window: nothing is kept */ } }
+// A shared diagram has its own room, the tab, so that it does not take the place of the one kept in this browser
+const shared = new URLSearchParams(location.hash.slice(1)), isShared = shared.has('d')
+const roomOf = (key) => isShared && /^(?:text|name|link)$/.test(key) ? sessionStorage : localStorage
+const stored = (key) => { try { return roomOf(key).getItem(`plantuml-helpers.${key}`) } catch { return null } }
+const store = (key, value) => { try { roomOf(key).setItem(`plantuml-helpers.${key}`, value) } catch { /* private window: nothing is kept */ } }
 
 let timer
 function tell(message, isError) {
@@ -92,7 +95,18 @@ $('split').onkeydown = (e) => {
 }
 $('full').hidden = !document.fullscreenEnabled
 $('full').onclick = () => page.requestFullscreen().catch(e => tell(`No full screen: ${e.message}`, true))
-document.addEventListener('fullscreenchange', () => page.classList.toggle('full', !!document.fullscreenElement))
+document.addEventListener('fullscreenchange', () => {
+    page.classList.toggle('full', !!document.fullscreenElement)
+    // Esc leaves the full screen without telling the page of the visual editor
+    if (!document.fullscreenElement && page.classList.contains('presenting')) { present(false); visual.presenting(false) }
+})
+/** The diagram alone. Without the right to use the whole screen, in the whole window. */
+function present(on) {
+    page.classList.toggle('presenting', on)
+    if (on) page.requestFullscreen?.().catch(() => {})
+    else if (document.fullscreenElement) document.exitFullscreen()
+    frame.focus()
+}
 /** Before going to a line of the code. */
 async function showCode() {
     if (document.fullscreenElement) { await document.exitFullscreen(); page.classList.remove('full') }
@@ -218,16 +232,39 @@ function download(blob, extension, part = '') {
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
+/** The bytes of the image of the diagram that is shown, with its code in it. Throws what goes wrong. */
+async function pngOf(block) {
+    const { image, error } = await loaded['./cli.js'].run('', block.text)
+    if (error) throw new Error(error)
+    return new Blob([need('./render.js').withSource(await toPng(image), block.text)], { type: 'image/png' })
+}
+$('copy').onclick = async () => {
+    const block = diagram()
+    if (!block) return
+    try {
+        if (!navigator.clipboard || !window.ClipboardItem) throw new Error('this browser only copies images on a https page')
+        // Given at once as a promise: a browser only allows a copy right after the click
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(block) })])
+        tell('Image copied. Paste it with Ctrl+V.')
+    } catch (e) { tell(`Image not copied: ${e.message}`, true) }
+}
+$('share').onclick = async () => {
+    try {
+        const link = await need('./render.js').linkTo(location.href, area.value, textDocument.fileName)
+        await navigator.clipboard.writeText(link)
+        tell(`Link copied. Whoever has it can read the whole file.${link.length > 8000 ? ` It is long (${link.length} letters): some mail and chat programs cut such links, then send the .puml file.` : ''}`)
+    } catch (e) { tell(`Link not copied: ${e.message}`, true) }
+}
 async function save(format) {
     if (format === 'puml') return download(new Blob([area.value], { type: 'text/plain' }), 'puml')
     const block = diagram()
     if (!block) return
     const part = core.blocks(area.value).length > 1 ? `-${visual.rank + 1}` : ''
-    const { image, error } = await loaded['./cli.js'].run('', block.text)
-    if (error) return tell(`Diagram not exported: ${error}`, true)
-    if (format === 'svg') return download(new Blob([image], { type: 'image/svg+xml' }), 'svg', part)
     try {
-        download(new Blob([need('./render.js').withSource(await toPng(image), block.text)], { type: 'image/png' }), 'png', part)
+        if (format === 'png') return download(await pngOf(block), 'png', part)
+        const { image, error } = await loaded['./cli.js'].run('', block.text)
+        if (error) throw new Error(error)
+        download(new Blob([image], { type: 'image/svg+xml' }), 'svg', part)
     } catch (e) {
         tell(`Diagram not exported: ${e.message}`, true)
     }
@@ -254,16 +291,24 @@ async function openKeycloak(files) {
     }
     open(keycloak.drawRealms(realms, chosen, !$('server').value), `${realms[0].realm.replace(/[^\w-]+/g, '-')}.puml`)
 }
-$('new').onclick = () => { open(EMPTY, 'diagram.puml'); tell('New diagram. Undo brings the previous one back.') }
+/** The look of the user, for the diagrams made outside of the visual editor. */
+const brand = { get: () => { try { return JSON.parse(stored('brand')) } catch { return null } }, set: (value) => store('brand', JSON.stringify(value)) }
+const branded = (text) => core.readBrand(brand.get()) ? core.blocks(text).reverse().reduce((all, b) => all.slice(0, b.start) + core.setBrand(b.text, brand.get()) + all.slice(b.end), text) : text
+$('new').onclick = () => { open(branded(EMPTY), 'diagram.puml'); tell('New diagram. Undo brings the previous one back.') }
 const PLANTUML_FILES = $('file').accept
 $('open').onclick = () => { $('file').accept = PLANTUML_FILES; $('file').click() }
-$('keycloak').onclick = () => { $('file').accept = '.json'; $('file').click() }
+$('import').onclick = () => { $('file').accept = '.yml,.yaml,.sql,.ddl,.json'; $('file').click() }
 $('file').onchange = async ({ target }) => {
     const files = await Promise.all([...target.files].map(async (file) => ({ name: file.name, text: await file.text() })))
     target.value = '' // the same file can be opened again
     if (!files.length) return
-    if (!/\.json$/i.test(files[0].name)) return open(files[0].text, files[0].name)
-    try { await openKeycloak(files) } catch (e) { tell(`${files.map(f => f.name).join(', ')}: ${e.message}`, true) }
+    if (!/\.(?:json|ya?ml|sql|ddl)$/i.test(files[0].name)) return open(files[0].text, files[0].name)
+    try {
+        const { drawFiles, isKeycloak } = need('./imports.js')
+        if (isKeycloak(files)) return await openKeycloak(files)
+        const { text, name } = drawFiles(files, { yaml: need('./yaml.js'), catalog })
+        open(branded(text), name)
+    } catch (e) { tell(`${files.map(f => f.name).join(', ')}: ${e.message}`, true) }
 }
 for (const format of ['puml', 'svg', 'png']) $(format).onclick = () => save(format)
 $('name').onchange = () => store('name', $('name').value)
@@ -276,10 +321,20 @@ $('server').onchange = () => {
 }
 const showPrivacy = () => { $('privacy').textContent = $('server').value ? 'Diagrams are sent to this server.' : 'Diagrams stay in this browser.' }
 
+let catalog
+window.addEventListener('hashchange', () => location.reload())
 async function start() {
     $('look').value = stored('look') || ''
     resize(Number(stored('code') ?? size))
     dress()
+    if (isShared && stored('link') !== shared.get('d')) {
+        try {
+            store('text', (await need('./render.js').decode(shared.get('d'))).replace(/\r\n?/g, '\n'))
+            store('name', (shared.get('n') ?? '').slice(0, 100))
+            store('link', shared.get('d'))
+            tell('Shared diagram, kept in this tab only. Save .puml to keep it.')
+        } catch (e) { tell(`This link is damaged: ${e.message}`, true) }
+    }
     area.value = stored('text') || EMPTY
     paint()
     history = [{ text: area.value, at: 0 }]
@@ -289,8 +344,8 @@ async function start() {
     showPrivacy()
     const response = await fetch('catalog.json')
     if (!response.ok) throw new Error(`the catalog answered ${response.status}`)
-    const catalog = new core.Catalog(await response.json())
-    visual = need('./visual.js')({ catalog, libraries: () => core.DEFAULT_LIBRARIES, plantumlEnv: () => ({}), themes: MODULES.themes })
+    catalog = new core.Catalog(await response.json())
+    visual = need('./visual.js')({ catalog, libraries: () => core.DEFAULT_LIBRARIES, plantumlEnv: () => ({}), themes: MODULES.themes, brand, present })
     follow()
 }
 start().catch(e => tell(`The visual editor did not start: ${e.message}`, true))

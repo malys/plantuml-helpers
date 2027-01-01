@@ -10,6 +10,8 @@ const { run, sourceOf } = require('./cli.js')
 const openVisualEditor = require('./visual.js')
 const { Outline, parseLink } = require('./outline.js')
 const keycloak = require('./keycloak.js')
+const imports = require('./imports.js')
+const { linkTo } = require('./render.js')
 
 const SELECTOR = { language: 'plantuml' }
 const KINDS = { p: vscode.CompletionItemKind.Function, f: vscode.CompletionItemKind.Method, c: vscode.CompletionItemKind.Constant }
@@ -274,7 +276,23 @@ function engineDraws(text) {
         return library && fs.existsSync(path.join(ENGINE, `${library}.min.js`))
     })
 }
-const visualEditor = () => openVisualEditor({ catalog: catalog(), libraries, plantumlEnv, outline: true,
+/** The colour, font and logo for every diagram. A workspace that has its own keeps it. */
+const brand = {
+    get: () => vscode.workspace.getConfiguration('plantumlHelpers').get('brand'),
+    set(value) {
+        const all = vscode.workspace.getConfiguration('plantumlHelpers')
+        return all.update('brand', value ?? undefined, all.inspect('brand')?.workspaceValue ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global)
+    },
+}
+const WEB_EDITOR = 'https://malys.github.io/plantuml-helpers/'
+/** A link that opens the file in the web editor: it holds the whole text, and nothing is sent. */
+async function copyLink() {
+    const document = vscode.window.activeTextEditor?.document
+    if (document?.languageId !== 'plantuml') return vscode.window.showWarningMessage('Open a PlantUML file first.')
+    await vscode.env.clipboard.writeText(await linkTo(WEB_EDITOR, document.getText(), path.basename(document.fileName)))
+    vscode.window.showInformationMessage('Link copied. Whoever has it can read the whole file.')
+}
+const visualEditor = () => openVisualEditor({ catalog: catalog(), libraries, plantumlEnv, outline: true, brand,
     ...(hasEngine() ? { engine: { folder: ENGINE, draws: engineDraws }, themes: JSON.parse(fs.readFileSync(path.join(ENGINE, 'themes.json'), 'utf8')) } : {}) })
 
 let elkWorksWith
@@ -539,21 +557,41 @@ async function sendToOutline(context) {
     }
 }
 
+/** Draws docker-compose, Kubernetes, SQL and OpenAPI files. Keycloak has its own questions. */
+async function newFromFiles() {
+    const picked = await vscode.window.showOpenDialog({ title: 'docker-compose, Kubernetes, SQL or OpenAPI files', canSelectMany: true, filters: { 'Project files': ['yml', 'yaml', 'sql', 'ddl', 'json'] } })
+    if (!picked?.length) return
+    try {
+        const files = picked.map(f => ({ name: f.fsPath, text: fs.readFileSync(f.fsPath, 'utf8') }))
+        if (imports.isKeycloak(files)) return await drawKeycloak(files)
+        if (!fs.existsSync(path.join(ENGINE, 'yaml.js'))) throw new Error('this installation has no YAML reader.')
+        const look = core.readBrand(brand.get()), { text } = imports.drawFiles(files, { yaml: require('./engine/yaml.js'), catalog: catalog() })
+        const dressed = look ? core.blocks(text).map(b => core.setBrand(b.text, look)).join('\n\n') + '\n' : text
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'plantuml', content: dressed }))
+        visualEditor()
+    } catch (e) {
+        vscode.window.showErrorMessage(`${picked.map(f => path.basename(f.fsPath)).join(', ')}: ${e.message}`)
+    }
+}
+
 /** Draws the users, groups and roles of realms, from the JSON files that Keycloak exports or imports. */
 async function newFromKeycloak() {
     const files = await vscode.window.showOpenDialog({ title: 'Export or import files of Keycloak', canSelectMany: true, filters: { JSON: ['json'] } })
     if (!files?.length) return
     try {
-        const realms = keycloak.parseRealms(files.map(f => ({ name: f.fsPath, text: fs.readFileSync(f.fsPath, 'utf8') }))), choices = keycloak.choicesOf(realms)
-        const chosen = choices.length ? await vscode.window.showQuickPick(choices.map(c => ({ ...c, picked: true })),
-            { canPickMany: true, placeHolder: 'Clients whose roles are shown' }) : []
-        if (!chosen) return
-        const document = await vscode.workspace.openTextDocument({ language: 'plantuml', content: keycloak.drawRealms(realms, chosen, hasEngine() || await supportsElk()) })
-        await vscode.window.showTextDocument(document)
-        visualEditor()
+        await drawKeycloak(files.map(f => ({ name: f.fsPath, text: fs.readFileSync(f.fsPath, 'utf8') })))
     } catch (e) {
         vscode.window.showErrorMessage(`${files.map(f => path.basename(f.fsPath)).join(', ')}: ${e.message}`)
     }
+}
+async function drawKeycloak(files) {
+    const realms = keycloak.parseRealms(files), choices = keycloak.choicesOf(realms)
+    const chosen = choices.length ? await vscode.window.showQuickPick(choices.map(c => ({ ...c, picked: true })),
+        { canPickMany: true, placeHolder: 'Clients whose roles are shown' }) : []
+    if (!chosen) return
+    const document = await vscode.workspace.openTextDocument({ language: 'plantuml', content: keycloak.drawRealms(realms, chosen, hasEngine() || await supportsElk()) })
+    await vscode.window.showTextDocument(document)
+    visualEditor()
 }
 
 async function generate(context) {
@@ -620,6 +658,8 @@ function activate(context) {
         }),
         vscode.commands.registerCommand('plantumlHelpers.newDiagram', newDiagram),
         vscode.commands.registerCommand('plantumlHelpers.newFromKeycloak', newFromKeycloak),
+        vscode.commands.registerCommand('plantumlHelpers.newFromFiles', newFromFiles),
+        vscode.commands.registerCommand('plantumlHelpers.copyLink', copyLink),
         vscode.commands.registerCommand('plantumlHelpers.insertIcon', insertIcon),
         vscode.commands.registerCommand('plantumlHelpers.visualEditor', () => void visualEditor()),
         vscode.commands.registerCommand('plantumlHelpers.toggleElk', () => toggleElk(context)),

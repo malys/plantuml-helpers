@@ -76,12 +76,31 @@ textarea { resize: vertical; min-height: 90px; font-family: var(--vscode-editor-
 #gallery .grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 #gallery h3 { margin: 10px 0 2px; font-size: .85em; color: var(--vscode-descriptionForeground, #666); }
 #gallery button { border-color: var(--vscode-widget-border, var(--vscode-panel-border, #ccc)); }
+#quickbar { border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, #ccc)); }
+#quick { flex: 1 1 220px; width: auto; min-width: 140px; margin: 0 4px 0 0; }
+#tips.some { color: var(--vscode-errorForeground, #a35200); }
+.faded { opacity: .12; }
+#compare { position: absolute; inset: 0; z-index: 6; display: none; flex-direction: column; gap: 10px; padding: 14px; background: var(--vscode-editor-background, #fff); }
+#compare h2 { margin: 0; font-size: 1em; }
+#compare > div:not(.end) { flex: 1; min-height: 0; display: flex; gap: 12px; }
+#compare figure { flex: 1; min-width: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+#compare img { flex: 1; min-height: 0; width: 100%; padding: 10px; object-fit: contain; background: #fff; border: 1px solid var(--vscode-widget-border, #ccc); border-radius: 6px; }
+.tips { margin: 0; padding: 0; list-style: none; }
+.tips li { margin-bottom: 12px; line-height: 1.4; }
+.tips div { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.tips button { border-color: var(--vscode-widget-border, #999); }
+#slide { display: none; position: absolute; z-index: 2; right: 14px; bottom: 10px; padding: 3px 10px; border-radius: 12px; color: #fff; background: rgba(0,0,0,.55); }
+.present .bar, .present #status, .present #error, .present #over, .present #blank { display: none !important; }
+.present #slide { display: block; }
+.present #canvas { padding: 12px; background: #fff; cursor: default; }
+.present #paper { box-shadow: none; }
 #blank { position: absolute; inset: 0; display: none; flex-direction: column; gap: 12px; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
 #blank button { pointer-events: auto; }
 </style>
 </head>
 <body>
 <div id="bar" class="bar" role="toolbar" aria-label="Diagram"></div>
+<div id="quickbar" class="bar" role="toolbar" aria-label="Quick tools"><input id="quick" aria-label="Write shapes and arrows" placeholder="Web &gt; API &gt; PostgreSQL, Redis : reads" title="Names become shapes, with their icon. &gt; draws an arrow, a comma gives several, text after : goes on the arrow. Enter adds them" spellcheck="false" autocomplete="off"></div>
 <div id="error" role="alert"><span></span><button id="fix">Go to line</button><button id="back">Undo</button></div>
 <div id="stage">
 <div id="progress"></div>
@@ -95,6 +114,8 @@ textarea { resize: vertical; min-height: 90px; font-family: var(--vscode-editor-
 <div id="palette" class="pop" role="dialog" aria-label="Add an element"></div>
 <div id="tip"></div>
 </div>
+<div id="slide" role="status"></div>
+<div id="compare" role="dialog" aria-labelledby="compare-title"></div>
 </div>
 <div id="status" role="status"></div>
 <script nonce="NONCE">
@@ -102,7 +123,7 @@ const vscode = acquireVsCodeApi()
 const $ = (id) => document.getElementById(id)
 const canvas = $('canvas'), paper = $('paper'), stage = $('stage')
 const TITLES = { label: 'Label', techn: 'Technology', type: 'Type', descr: 'Description', members: 'Members (one per line)', then: 'If yes', else: 'If no', duration: 'Duration', after: 'Starts after', date: 'Date', time: 'Time',
-    who: 'Line', state: 'State', note: 'Note', address: 'Address', value: 'Value', code: 'Text', from: 'From', to: 'To' }
+    who: 'Line', state: 'State', note: 'Note', address: 'Address', title: 'Title', value: 'Value', code: 'Text', from: 'From', to: 'To' }
 const HELP = { steps: 'Click a text to select it, double-click to edit. Drag it onto another one to move it there. Double-click the background to add.',
     shapes: 'Click to select, double-click to edit. Shift+click to select several. Drag the blue dots to connect, drag a shape into a group to move it. Double-click the background to add.' }
 // 16x16 outlines
@@ -111,6 +132,7 @@ const ART = {
     elk: 'M2 2h4v4H2zM10 2h4v4h-4zM6 10h4v4H6zM4 6v2h8V6M8 8v2', across: 'M2 8h12M10 4l4 4-4 4', style: 'M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4l-3.7 2.1.8-4.2L2 6.4l4.2-.5z',
     tidy: 'M3 4h10M3 8h6M3 12h8', out: 'M3 8h10', in: 'M8 3v10M3 8h10', fit: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4', png: 'M8 2v8M5 7l3 3 3-3M3 13h10', text: 'M5 4L1 8l4 4M11 4l4 4-4 4',
     edit: 'M3 13l1-3 7-7 2 2-7 7z', copy: 'M5 5h8v8H5zM3 11V3h8', remove: 'M3 4h10M6 4V2h4v2M4 4l1 10h6l1-10', reverse: 'M3 5h10l-3-3M13 11H3l3 3', dashed: 'M2 8h2M7 8h2M12 8h2', up: 'M8 13V3M4 7l4-4 4 4', down: 'M8 3v10M4 9l4 4 4-4',
+    magic: 'M3 13l7-7M9 3v2M13 7h-2M12 4l-1 1M5 2v2M4 3h2M13 11v2M12 12h2', tips: 'M6 13h4M6.500 15h3M5.500 10.500C2 8 4 2 8 2s6 6 2.500 8.500V11h-5z', light: 'M8 5.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM8 1v2M8 13v2M1 8h2M13 8h2', screen: 'M1 3h14v8H1zM5 14h6M8 11v3',
     box: 'M2 4h12v8H2z', person: 'M8 7a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM3 14c0-6 10-6 10 0', database: 'M3 4c0-2.5 10-2.5 10 0v8c0 2.5-10 2.5-10 0zM3 4c0 2.5 10 2.5 10 0', queue: 'M4 4h8c2.5 0 2.5 8 0 8H4c-2.5 0-2.5-8 0-8zM12 4c-2.5 0-2.5 8 0 8',
     cloud: 'M4.5 12a2.5 2.5 0 010-5 3.5 3.5 0 017-1 3 3 0 01.5 6z', group: 'M2 4V2h2M7 2h2M12 2h2v2M14 7v2M14 12v2h-2M9 14H7M4 14H2v-2M2 9V7M5 6h6v4H5z', ungroup: 'M2 4V2h2M12 2h2v2M14 12v2h-2M4 14H2v-2M5 5l6 6M11 5l-6 6', color: 'M8 2c3 4 4.500 6 4.500 8a4.500 4.500 0 01-9 0C3.500 8 5 6 8 2z', circle: 'M8 13A5 5 0 108 3a5 5 0 000 10z', file: 'M4 2h5l3 3v9H4zM9 2v3h3', list: 'M2 3h12v10H2zM2 6h12M4 8.500h5M4 10.500h7',
 }
@@ -126,7 +148,7 @@ const artOf = (kind) => /person|actor/i.test(kind) ? 'person' : /db$|database|st
     : /boundary|package|folder|frame|_node/i.test(kind) ? 'group' : /usecase|interface|control/i.test(kind) ? 'circle' : /file/i.test(kind) ? 'file' : /class|enum|abstract|entity/i.test(kind) ? 'list' : 'box'
 
 /** `also`: aliases selected in addition to `selected`. */
-let model = null, selected = null, also = [], hovered = null, drag = null, linking = null, zoom = 0, fitted = true, opener = null
+let model = null, selected = null, also = [], hovered = null, drag = null, linking = null, zoom = 0, fitted = true, opener = null, drawn = '', lit = false, presenting = false, brand = null
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const send = (type, more) => vscode.postMessage({ type, ...more })
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e }
@@ -284,7 +306,23 @@ const DOTS = [[.5, 0], [1, .5], [.5, 1], [0, .5]].map(([x, y]) => {
     $('over').append(dot)
     return dot
 })
+/** Fades what has no link with the selection. */
+function fade() {
+    const on = (lit || presenting) && model && !model.steps && selected && selected.step === undefined, up = (alias) => { const all = []; for (let a = alias; a; a = model.elements[a]?.parent) all.push(a); return all }
+    const mine = new Set(), near = new Set()
+    if (on) {
+        const seeds = selected.link ? [] : chosen()
+        for (const a of [...seeds, ...Object.keys(model.elements)]) if (up(a).some(x => seeds.includes(x))) mine.add(a)
+        for (const r of model.relations) if (selected.link ? r.line === selected.link.line : mine.has(r.from) || mine.has(r.to)) for (const a of [r.from, r.to]) up(a).forEach(x => near.add(x))
+        for (const a of mine) up(a).forEach(x => near.add(x))
+    }
+    for (const g of targets()) {
+        const { alias, link: l } = targetOf(g)
+        g.classList.toggle('faded', !!on && (l ? (selected.link ? l.line !== selected.link.line : !mine.has(l.from) && !mine.has(l.to)) : !near.has(alias)))
+    }
+}
 function overlay() {
+    fade()
     const g = shapeOf(selected), h = !drag && !linking && !isOpen('form') && !isOpen('palette') && !same(hovered, selected) ? shapeOf(hovered) : null
     frame($('box'), selected && !selected.link ? g : null)
     for (const old of document.querySelectorAll('.also')) old.remove()
@@ -577,7 +615,7 @@ function pickAt(x, y) {
     const area = (t) => { const r = t.getBoundingClientRect(); return r.width * r.height }
     return inside.sort((a, b) => area(a) - area(b))[0] ?? g
 }
-const start = (e, more) => { drag = { x: e.clientX, y: e.clientY, on: false, ...more } }
+const start = (e, more) => { if (presenting && !more.pan) return; drag = { x: e.clientX, y: e.clientY, on: false, ...more } }
 
 canvas.addEventListener('pointerdown', e => {
     if (e.button > 1) return
@@ -675,6 +713,7 @@ window.addEventListener('pointerup', e => {
 })
 window.addEventListener('pointercancel', stop)
 canvas.addEventListener('dblclick', e => {
+    if (presenting) return
     const target = targetOf(pickAt(e.clientX, e.clientY))
     if (target && !itemOf(target)?.container) return select(target, false), openEdit()
     // The name of a group is edited, its background gets a new element
@@ -709,7 +748,8 @@ function fit() {
     if (!svg) return overlay()
     const [w, h] = sizeOf(svg)
     // Not larger than life: a small diagram stays sharp and readable
-    setZoom(Math.min(1.25, (canvas.clientWidth - 112) / w, (canvas.clientHeight - 112) / h))
+    const [most, edge] = presenting ? [3, 56] : [1.25, 112]
+    setZoom(Math.min(most, (canvas.clientWidth - edge) / w, (canvas.clientHeight - edge) / h))
     fitted = true
 }
 canvas.addEventListener('wheel', e => {
@@ -722,6 +762,14 @@ canvas.addEventListener('wheel', e => {
 
 window.addEventListener('keydown', e => {
     const typing = e.target.closest?.('input, textarea, select'), key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey
+    if (presenting) {
+        const step = /^(?:ArrowRight|ArrowDown|PageDown| |Enter)$/.test(e.key) ? 1 : /^(?:ArrowLeft|ArrowUp|PageUp|Backspace)$/.test(e.key) ? -1 : 0, next = $('list').selectedIndex + step
+        if (e.key === 'Escape') selected ? select(null) : present(false)
+        else if (step && $('list').options[next]) { e.preventDefault(); send('go', { rank: next }) }
+        return
+    }
+    // What is behind the two images cannot be changed meanwhile
+    if ($('compare').style.display === 'flex') return e.key === 'Escape' ? closeCompare() : undefined
     if (e.key === 'Escape') {
         if (drag) stop()
         else if (linking) { link(null); select(selected, false) }
@@ -731,6 +779,7 @@ window.addEventListener('keydown', e => {
         return
     }
     if (typing) {
+        if (e.key === 'Enter' && e.target === $('quick') && !e.isComposing) { e.preventDefault(); writeQuick() }
         if (e.key === 'Enter' && ctrl && e.target.matches('textarea')) $('form').requestSubmit()
         return
     }
@@ -749,7 +798,8 @@ window.addEventListener('keydown', e => {
         const target = targetOf(e.target.closest?.('[data-pick]'))
         if (linking && target?.alias) run(() => { const from = linking; link(null); openLink(from, target.alias, rectOf(shapeOf(target))) })
         else if (selected) run(openEdit)
-    } else if (key === 'g' && selected?.alias && canGroup()) run(openGroup)
+    } else if (key === 'f') run(light)
+    else if (key === 'g' && selected?.alias && canGroup()) run(openGroup)
     else if (key === 'a') run(() => openPalette(selected?.alias && itemOf(selected)?.container ? { at: rectOf(shapeOf(selected)) } : {}))
     else if (key === 'c' && selected?.alias) run(() => link(selected.alias))
     else if (key === 'r' && selected?.link) run(() => change('reverse'))
@@ -771,12 +821,141 @@ $('bar').append(
     pick('theme', 'Theme of the diagram', () => act('theme', { name: $('theme').value })), el('span', { className: 'push' }),
     button('out', '', 'Zoom out (Ctrl+-)', () => setZoom(zoom / 1.2), { id: 'out' }), button('', '100%', 'Actual size', () => setZoom(1), { id: 'level' }), button('in', '', 'Zoom in (Ctrl++)', () => setZoom(zoom * 1.2), { id: 'in' }),
     button('fit', 'Fit', 'Show the whole diagram (Ctrl+0)', fit, { id: 'fit' }), gap(),
-    button('png', 'PNG', 'Export as PNG', command('png'), { id: 'png' }),
+    button('copy', 'Copy image', 'Copy the diagram as an image, to paste it in a message or a slide', null, { id: 'copy', hidden: true }), button('png', 'PNG', 'Export as PNG', command('png'), { id: 'png' }),
+    button('', 'Copy link', 'Copy a link that opens this file in the web editor. The link holds the whole text: whoever has it can read the diagrams', command('link'), { id: 'link', hidden: true }),
     button('', 'Open from Outline', 'Open a diagram of an Outline document', command('open'), { id: 'from', hidden: true }),
     button('', 'Send to Outline', 'Put this diagram in an Outline document, or update it there', command('send'), { id: 'send', hidden: true }),
 )
+$('quickbar').append(
+    button('image', 'Icons', 'Give the known products their icon and their shape: PostgreSQL, Kafka, S3...', () => act('icons'), { id: 'icons' }),
+    button('magic', 'Beautify', 'Clean lines, modern style, icons, title and legend in one go. You see the result before it is applied', () => act('beautify'), { id: 'beautify', className: 'main' }),
+    button('tips', 'Tips', 'What would make this diagram easier to read', openTips, { id: 'tips' }),
+    button('color', 'My style', 'Your colour, font and logo, for every diagram', openBrand, { id: 'brand' }), gap(),
+    button('light', 'Show links', 'Click an element to see only its links (F)', light, { id: 'light' }),
+    button('screen', 'Present', 'Full screen, one diagram after the other with the arrow keys. Esc comes back', () => present(true), { id: 'present' }),
+)
+function writeQuick() {
+    const text = $('quick').value.trim()
+    if (!text) return
+    send('quick', { text, ...(selected?.alias && itemOf(selected)?.container ? { parent: selected.alias } : {}) })
+    $('quick').value = ''
+}
+function light() {
+    lit = !lit
+    $('light').setAttribute('aria-pressed', String(lit))
+    overlay()
+    if (lit && !selected) say('Click an element to see its links.')
+}
+
+/* ---- Presentation ---- */
+
+const showSlide = () => { const { options, selectedIndex: i } = $('list'); $('slide').textContent = options.length > 1 ? `${options[i]?.textContent ?? ''}   ${i + 1}/${options.length}` : ''; $('slide').hidden = options.length < 2 }
+/** `tell` is false when the host says it: the person left the full screen with Esc. */
+function present(on, tell = true) {
+    if (presenting === on) return
+    closeAll()
+    link(null)
+    select(null)
+    presenting = on
+    document.body.classList.toggle('present', on)
+    if (tell) send('present', { on })
+    showSlide()
+    canvas.focus({ preventScroll: true })
+    fit()
+}
+
+/* ---- The cleaner diagram, next to the present one ---- */
+
+const closeCompare = () => { $('compare').style.display = 'none'; canvas.focus({ preventScroll: true }) }
+function compare({ image, done }) {
+    const picture = (title, svg) => el('figure', {}, el('figcaption', { textContent: title }), el('img', { alt: title, src: `data:image/svg+xml,${encodeURIComponent(svg)}` }))
+    const ok = button('', 'Apply', 'Change the diagram. Undo brings it back', () => { closeCompare(); send('accept') }, { className: 'main' })
+    $('compare').replaceChildren(el('h2', { id: 'compare-title', textContent: `Beautify: ${done.join(', ')}` }), el('div', {}, picture('Before', drawn), picture('After', image)),
+        el('div', { className: 'end' }, button('', 'Keep mine', 'Change nothing (Esc)', closeCompare), ok))
+    $('compare').style.display = 'flex'
+    ok.focus()
+}
+
+/* ---- Tips ---- */
+
+/** What makes the diagram hard to read: [{ text, fixes: [[title, action]] }] */
+function advice() {
+    if (!model || model.steps || model.empty || model.type === 'OTHER') return []
+    const all = Object.entries(model.elements), leaves = all.filter(([, e]) => !e.container).map(([a]) => a), links = model.relations, tips = [], tip = (text, ...fixes) => tips.push({ text, fixes })
+    const boxes = model.type === 'DESCRIPTION', linked = new Set(links.flatMap(r => [r.from, r.to]))
+    if (boxes && leaves.length > 25) {
+        // Without groups: the element with the most neighbours that nobody else uses
+        const count = (a) => links.filter(r => r.from === a || r.to === a).length, hub = leaves.reduce((best, a) => count(a) > count(best) ? a : best, leaves[0])
+        const around = [...new Set(links.flatMap(r => r.from === hub ? [r.to] : r.to === hub ? [r.from] : []))].filter(a => leaves.includes(a) && a !== hub && count(a) === 1)
+        tip(`${leaves.length} shapes on one page: a reader follows about 25.`, model.groups > 1 ? ['One diagram for each group', () => act('split')] : ['Group some of them', () => { closeAll(); select({ alias: hub }, false, around); openGroup() }])
+    }
+    const mute = boxes ? links.filter(r => !r.fields.label) : []
+    if (mute.length) tip(`${mute.length} ${mute.length === 1 ? 'arrow does' : 'arrows do'} not say what ${mute.length === 1 ? 'it means' : 'they mean'}.`, ['Write the texts', () => openLabels(mute)])
+    const colors = new Set([...all.map(([, e]) => e.color), ...links.map(r => r.color)].filter(Boolean).map(c => c.toLowerCase()))
+    if (colors.size > 5) tip(`${colors.size} colours chosen by hand: more than 5 lose their meaning.`, ['Remove these colours', () => act('plain')])
+    const alone = /^(?:DESCRIPTION|CLASS|STATE)$/.test(model.type) && links.length ? leaves.filter(alias => { for (let a = alias; a; a = model.elements[a]?.parent) if (linked.has(a)) return false; return true }) : []
+    if (alone.length) tip(`Linked to nothing: ${alone.slice(0, 5).map(nameOf).join(', ')}${alone.length > 5 ? `, +${alone.length - 5} more` : ''}.`, ['Connect', () => { closeAll(); select({ alias: alone[0] }); link(alone[0]) }], ['Delete', () => act('remove', { aliases: alone })])
+    if (boxes && !model.elk && !model.across && links.length > 15) tip(`${links.length} arrows: right-angle lines cross less.`, ['Clean lines', command('elk')])
+    if (!model.title) tip('No title: alone in a document, the diagram does not say what it shows.', ['Write a title', () => openForm({ title: 'Title', fields: { title: '' }, ok: 'Save', at: rectOf($('tips')), done: values => filled(values) ? send('title', values) : false })])
+    return tips
+}
+function openTips() {
+    const tips = advice(), form = $('form')
+    remember()
+    $('palette').style.display = $('tools').style.display = 'none'
+    form.onsubmit = e => e.preventDefault()
+    form.replaceChildren(el('h2', { id: 'form-title', textContent: tips.length ? 'Easier to read' : 'Nothing to improve' }), el('ul', { className: 'tips' }, ...tips.map(({ text, fixes }) => el('li', {}, text, el('div', {}, ...fixes.map(([title, run]) => button('', title, title, run)))))),
+        el('div', { className: 'end' }, button('', 'Close', 'Close (Esc)', closeAll)))
+    place(form, rectOf($('tips')))
+    overlay()
+    form.querySelector('button').focus()
+}
+/** The texts of the arrows without any, all at once. */
+function openLabels(links) {
+    const some = links.slice(0, 12), fields = {}, lines = new Map()
+    for (const r of some) { const pair = `${nameOf(r.from)} to ${nameOf(r.to)}`, name = pair in fields ? `${pair} (line ${r.line + 1})` : pair; fields[name] = ''; lines.set(name, r) }
+    openForm({ title: links.length > some.length ? `Texts of the first ${some.length} arrows` : 'Texts of the arrows', fields, ok: 'Save', at: rectOf($('tips')),
+        done: values => send('labels', { labels: Object.entries(values).map(([name, label]) => ({ from: lines.get(name).from, to: lines.get(name).to, line: lines.get(name).line, label })) }) })
+}
+
+/* ---- The style of a company ---- */
+
+/** A picture as a small PNG: it is written in the diagrams. */
+async function readLogo(file) {
+    const source = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file) })
+    const picture = el('img', { src: source })
+    await picture.decode()
+    const scale = Math.min(1, 48 / picture.naturalHeight, 200 / picture.naturalWidth), paint = el('canvas', { width: Math.max(1, Math.round(picture.naturalWidth * scale)), height: Math.max(1, Math.round(picture.naturalHeight * scale)) })
+    paint.getContext('2d').drawImage(picture, 0, 0, paint.width, paint.height)
+    return paint.toDataURL('image/png')
+}
+function openBrand() {
+    const form = $('form'), color = el('input', { type: 'color', name: 'color', value: brand?.color ?? '#2563eb' }), font = el('input', { name: 'font', value: brand?.font ?? '', placeholder: 'Usual font, such as Arial', spellcheck: false })
+    const file = el('input', { type: 'file', name: 'logo', accept: 'image/*' }), note = el('p', { role: 'status' })
+    let logo = brand?.logo ?? ''
+    const shown = el('img', { alt: 'Logo', src: logo, hidden: !logo }), drop = button('', 'No logo', 'Remove the logo', () => { logo = file.value = ''; shown.hidden = drop.hidden = true }, { hidden: !logo })
+    file.onchange = async () => {
+        if (!file.files[0]) return
+        try { logo = shown.src = await readLogo(file.files[0]); shown.hidden = drop.hidden = false; note.textContent = '' } catch { note.textContent = 'This picture cannot be read.' }
+    }
+    remember()
+    $('palette').style.display = $('tools').style.display = 'none'
+    form.onsubmit = e => {
+        e.preventDefault()
+        if (font.value.trim() && !/^[\p{L}\d _-]{1,40}$/u.test(font.value.trim())) return void (note.textContent = 'The name of a font has letters, digits and spaces only.')
+        act('brand', { brand: { color: color.value, font: font.value.trim(), logo } })
+    }
+    form.replaceChildren(el('h2', { id: 'form-title', textContent: 'My style, for every diagram' }), labelled('Main colour', color), labelled('Font', font), labelled('Logo', file), shown, drop, note,
+        el('div', { className: 'end' }, button('', 'Cancel', 'Cancel (Esc)', closeAll), ...(brand ? [button('', 'Remove', 'Forget this style, and remove it from this file', () => act('brand', { brand: null }))] : []), el('button', { type: 'submit', className: 'main', textContent: 'Apply to this file' })))
+    place(form, rectOf($('brand')))
+    overlay()
+    color.focus()
+}
+
 /** The diagrams of the file, and the theme of the one that is shown. */
-function showFile({ titles, rank, theme, themes, outline }) {
+function showFile({ titles, rank, theme, themes, outline, brand: mine }) {
+    brand = mine ?? null
+    $('brand').setAttribute('aria-pressed', String(!!brand))
     $('list').replaceChildren(...titles.map((title, i) => new Option(title, i)))
     $('list').value = rank
     $('list').hidden = titles.length < 2
@@ -785,7 +964,8 @@ function showFile({ titles, rank, theme, themes, outline }) {
     $('theme').hidden = !themes.length
     $('theme').disabled = !titles.length
     // The web page, which has no Outline, has its own buttons to export
-    $('png').hidden = $('from').hidden = $('send').hidden = !outline
+    $('png').hidden = $('from').hidden = $('send').hidden = $('link').hidden = !outline
+    showSlide()
 }
 $('first').onclick = () => openPalette()
 $('back').onclick = () => act('undo')
@@ -793,14 +973,17 @@ $('back').onclick = () => act('undo')
 window.addEventListener('message', ({ data }) => {
     if (data.draw) return // for the engine, see page.js
     if (data.file) return showFile(data.file)
+    if (data.proposal) return compare(data.proposal)
+    if (data.present !== undefined) return present(data.present, false)
     if (data.asked) return isOpen('palette') && show?.(data)
     if (data.pictures) {
         for (const b of document.querySelectorAll('[data-icon]')) if (data.pictures[b.dataset.icon]) b.querySelector('svg, img').replaceWith(el('img', { src: data.pictures[b.dataset.icon], alt: '' }))
         return
     }
     if (data.other) { // another diagram comes: nothing of this one stays
-        for (const id of ['form', 'palette']) $(id).style.display = 'none'
+        for (const id of ['form', 'palette', 'compare']) $(id).style.display = 'none'
         opener = model = null
+        $('quick').disabled = true // until its type is known
         fitted = true
         paper.replaceChildren()
         return select(null, false)
@@ -822,6 +1005,13 @@ window.addEventListener('message', ({ data }) => {
     for (const id of ['elk', 'across', 'tidy']) $(id).disabled = !boxes
     if (model?.elk && !model.across) $('across').disabled = true // ELK ignores it
     $('add').disabled = !model?.palettes.length
+    drawn = data.svg ?? (data.error ? drawn : '')
+    $('quick').disabled = !model?.quick
+    $('icons').disabled = model?.type !== 'DESCRIPTION' || !!model.empty
+    $('beautify').disabled = $('copy').disabled = !data.svg
+    const tips = advice().length
+    $('tips').lastChild.textContent = tips ? `Tips ${tips}` : 'Tips'
+    $('tips').classList.toggle('some', !!tips)
     if (data.image) { paper.replaceChildren(el('img', { src: data.image, alt: 'Diagram' })); return select(null, false) }
     if (!data.svg) return data.error ? overlay() : select(null, false)
     const parsed = new DOMParser().parseFromString(data.svg, 'image/svg+xml')
@@ -839,7 +1029,8 @@ window.addEventListener('message', ({ data }) => {
     // The selected elements that are still there stay so, unless an action chose another one
     const kept = data.select ? [] : chosen().filter(alias => still({ alias }))
     if (!open) kept.length ? select({ alias: kept[0] }, false, kept.slice(1)) : select(still(wanted) ? wanted : null, false)
-    if (!open && (focused || data.select) && still(wanted)) shapeOf(wanted)?.focus({ preventScroll: !data.select })
+    // Who writes one line after the other stays in the field
+    if (!open && document.activeElement !== $('quick') && (focused || data.select) && still(wanted)) shapeOf(wanted)?.focus({ preventScroll: !data.select })
     if (data.select && !open) shapeOf(wanted)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 })
 /** An empty diagram starts from a template of any type. */

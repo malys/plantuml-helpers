@@ -33,6 +33,22 @@ async function encode(text) {
     return btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')).replace(/=/g, '').replace(/./g, c => to[from.indexOf(c)])
 }
 
+/** The text that encode() packed. Throws when it is damaged, or longer than any diagram. */
+async function decode(packed) {
+    const from = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_'
+    const to = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+    const bytes = Uint8Array.from(atob(packed.replace(/./g, c => to[from.indexOf(c)] ?? '*')), c => c.charCodeAt(0))
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), decoder = new TextDecoder()
+    let text = ''
+    for (let part; !(part = await reader.read()).done;) {
+        text += decoder.decode(part.value, { stream: true })
+        if (text.length > 5e6) throw new Error('it is too long')
+    }
+    return text + decoder.decode()
+}
+/** The address of the web editor with a whole file in it. What follows # is never sent to the site. */
+const linkTo = async (site, text, name) => `${site.replace(/#.*/, '')}#d=${await encode(text)}&n=${encodeURIComponent(name)}`
+
 async function fromServer(server, text) {
     let response, svg
     try {
@@ -85,4 +101,4 @@ function withSource(png, text) {
     return result
 }
 
-module.exports = { withSource, typeOf, errorOf, encode, runWith }
+module.exports = { withSource, typeOf, errorOf, encode, decode, linkTo, runWith }
