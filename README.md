@@ -23,7 +23,7 @@ The visual editor also runs on <https://malys.github.io/plantuml-helpers/>, with
 * **Server (optional)**: the images are then the ones of your PlantUML. The server must answer in HTTPS and allow other sites (`Access-Control-Allow-Origin`). For ELK it needs the full `plantuml.jar`: the public servers plantuml.com and kroki.io do not have it.
 * The ELK layout of the page can place shapes a little differently from the one of `plantuml.jar`.
 * `!include` works for the PlantUML libraries, not for your local files. Outline and AI generation are only in the extension.
-* **Import Keycloak** reads the JSON files that Keycloak exports or imports, several at once if needed. They stay in the browser, and become an overview of the groups and clients, an access map, a table for each client, and the details of the roles.
+* **Import Keycloak** reads the JSON files that Keycloak exports or imports, several at once if needed. They stay in the browser, and become a global view of all the groups, users, clients and roles, a table of the rights of each group, a table for each client, and the details of the roles.
 * Drag the line between the code and the diagram to resize them, down to the diagram alone. A double-click hides the code or shows it again. **Full screen** shows only the diagram; `Esc` comes back.
 * A file can hold several diagrams: choose one in the list, or place the cursor in its text. **Add diagram** adds one at the end.
 * **Icon** has an **Online** tab: more than 200 000 icons of [Iconify](https://iconify.design). Only the searched words are sent. The chosen icon is written in the diagram, as a sprite, so the file needs nothing else. The licence of its set is shown with each icon.

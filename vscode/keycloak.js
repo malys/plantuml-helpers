@@ -8,6 +8,9 @@ const BUILTIN_CLIENTS = /^(account|account-console|admin-cli|broker|realm-manage
 const BUILTIN_ROLES = /^(offline_access|uma_authorization)$/
 
 const list = (value) => Array.isArray(value) ? value : []
+const groupKey = (path) => JSON.stringify({ group: path })
+/** "/Support/Lead", where a name with a slash has "~/" */
+const keyOfPath = (path) => groupKey(path.replace(/^\//, '').split(/(?<!~)\//).map(s => s.replace(/~\//g, '/')))
 const everyoneOf = (realm) => realm.defaultRole?.name ?? `default-roles-${realm.realm.toLowerCase()}`
 
 /**
@@ -82,7 +85,6 @@ function read(realm, clients) {
     for (const { client, role } of shown) targets(role.composites?.realm, role.composites?.client).forEach(to => link(id(client, role.name), to))
 
     // A subgroup has the roles of its parents, so it only links to the nearest one that is drawn
-    const groupKey = (path) => JSON.stringify({ group: path })
     const visit = (groups, path, parent) => list(groups).forEach(group => {
         const names = [...path, group.name], key = groupKey(names), own = targets(group.realmRoles, group.clientRoles)
         const drawn = own.length || parent
@@ -92,8 +94,7 @@ function read(realm, clients) {
         visit(group.subGroups, names, drawn ? key : undefined)
     })
     visit(realm.groups, [])
-    // "/Support/Lead", where a name with a slash has "~/"
-    const groupsOf = (paths) => list(paths).map(p => groupKey(p.replace(/^\//, '').split(/(?<!~)\//).map(s => s.replace(/~\//g, '/')))).filter(key => who.has(key)).sort()
+    const groupsOf = (paths) => list(paths).map(keyOfPath).filter(key => who.has(key)).sort()
 
     // What every user gets: a role in recent versions, a list of names before Keycloak 13
     const shared = realm.roles.realm.find(r => r.name === everyone)?.composites
@@ -137,6 +138,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 const groupTitle = (p, line = '\\n') => `<b>${escape((p.parent ? p.names : p.path).join(' / '))}</b>${p.members.length ? `${line}<color:#64748B>${p.members.length > 3 ? plural(p.members.length, 'user') : p.members.map(escape).join(', ')}</color>` : ''}`
 const titleOf = (p, line) => p.kind === 'group' ? groupTitle(p, line) : p.kind === 'all' ? '<b>Every user</b>' : few(p.names, 5)
 const ICONS = { all: 'actor', user: 'person', service: 'component' }
+const groupCount = (groups) => list(groups).reduce((n, g) => n + 1 + groupCount(g.subGroups), 0)
 const ORDER = ['all', 'group', 'user', 'service']
 
 /** read(), with who can do what: direct(key) and rights(key) are sets of roles. */
@@ -153,7 +155,7 @@ function access(realm, clients) {
 const indent = (depth) => '<U+00A0>'.repeat(4 * depth)
 const SHADES = ['<#DBEAFE> ', '<#93C5FD> ', '<#2563EB> <color:#FFFFFF>']
 
-/** The first page: how many roles each group has in each client, darker when it has more of them. */
+/** How many roles each group has in each client, darker when it has more of them. */
 function drawOverview(realm, clients = clientsOf(realm)) {
     const { people, areas, direct, rights, depth } = access(realm, clients), most = 12
     const count = (keys, area) => area.roles.filter(key => keys.has(key)).length
@@ -182,32 +184,60 @@ function drawOverview(realm, clients = clientsOf(realm)) {
 // One colour for each group at the top: [line, background]
 const COLORS = [['#2563EB', '#DBEAFE'], ['#C2410C', '#FFEDD5'], ['#15803D', '#DCFCE7'], ['#7E22CE', '#F3E8FF'], ['#BE185D', '#FCE7F3'], ['#0F766E', '#CCFBF1'], ['#A16207', '#FEF9C3'], ['#475569', '#E2E8F0']]
 
-/** The same as a drawing: an arrow from each group at the top, its subgroups included, to each client, thicker when it has more roles. */
-function drawMap(realm, clients = clientsOf(realm)) {
-    const { who, people, areas, direct, rights } = access(realm, clients), nodes = []
-    const inside = (key) => people.filter(([, p]) => p.parent === key).flatMap(([other]) => [other, ...inside(other)])
-    for (const [key, p] of people) {
-        if (p.kind !== 'group') { if (p.kind === 'all') nodes.push({ shape: 'actor', label: titleOf(p), rights: rights(key) }); continue }
-        if (p.parent) continue
-        const all = inside(key), members = [...new Set([key, ...all].flatMap(k => who.get(k).members))], subgroups = all.filter(k => who.get(k).parent === key).flatMap(k => who.get(k).names)
-        nodes.push({ shape: 'rectangle', label: [groupTitle({ ...p, members }), ...(subgroups.length ? [`<size:11>${few(subgroups, 4).replace(/\\n/g, ', ')}</size>`] : [])].join('\\n'),
-            rights: new Set([key, ...all].flatMap(k => [...rights(k)])) })
+const GREY = '#94A3B8'
+/** All the names, some on each line, or the first ones of a very long list. */
+function names(all, most = 60, width = 46) {
+    const lines = ['']
+    for (const name of [...all.slice(0, most).map(escape), ...(all.length > most ? [`<i>+${all.length - most} more</i>`] : [])]) {
+        const line = lines.at(-1)
+        if (line && line.length + name.length > width) lines.push(name)
+        else lines[lines.length - 1] = line ? `${line}, ${name}` : name
     }
-    for (const [kind, title] of [['user', 'Given to users'], ['service', 'Service accounts']]) {
+    return lines.filter(Boolean)
+}
+
+/** The whole realm on one page: every group with its subgroups and users, every client with its roles, and who uses what. */
+function drawGlobal(realm, clients = clientsOf(realm)) {
+    const { roles, people, areas, direct, rights } = access(realm, clients), nodes = [], placed = new Set()
+    const users = list(realm.users).filter(u => u.enabled !== false && u.username && !u.serviceAccountClientId)
+    const members = new Map()
+    for (const user of users) for (const key of list(user.groups).map(keyOfPath)) members.set(key, [...members.get(key) ?? [], user.username])
+    const small = (lines, tab) => lines.map(line => `${indent(tab)}<color:#64748B>${line}</color>`)
+    /** The lines of a group: its name, its users, then its subgroups. */
+    const lines = (group, path, depth) => {
+        const here = [...path, group.name], mine = members.get(groupKey(here)) ?? []
+        mine.forEach(name => placed.add(name))
+        return [`${indent(depth)}<b>${escape(group.name)}</b>`, ...small(names(mine), depth), ...list(group.subGroups).flatMap(sub => lines(sub, here, depth + 1))]
+    }
+    const keys = (group, path) => { const here = [...path, group.name]; return [groupKey(here), ...list(group.subGroups).flatMap(sub => keys(sub, here))] }
+    const idle = []
+    if (people.some(([, p]) => p.kind === 'all')) nodes.push({ lines: ['<b>Every user</b>'], rights: rights('every user') })
+    for (const group of list(realm.groups)) {
+        const given = new Set(keys(group, []).flatMap(key => [...rights(key)]))
+        if (given.size) nodes.push({ lines: lines(group, [], 0), rights: given })
+        else idle.push(...lines(group, [], 0))
+    }
+    // "ana, bob  orders: read, refund"
+    const rolesOf = (given) => areas.flatMap(a => { const mine = a.roles.filter(key => given.has(key)).map(key => roles.get(key).name); return mine.length ? [`${a.title}: ${mine.map(escape).join(', ')}`] : [] }).join('; ')
+    for (const [kind, title] of [['user', 'Rights given to users'], ['service', 'Service accounts']]) {
         const mine = people.filter(([, p]) => p.kind === kind)
-        if (mine.length) nodes.push({ shape: 'rectangle', label: `<b>${title}</b>\\n<color:#64748B>${few(mine.flatMap(([, p]) => p.names), 3).replace(/\\n/g, ', ')}</color>`, rights: new Set(mine.flatMap(([key]) => [...(kind === 'user' ? direct : rights)(key)])) })
+        if (kind === 'user') mine.forEach(([, p]) => p.names.forEach(name => placed.add(name)))
+        if (mine.length) nodes.push({ lines: [`<b>${title}</b>`, ...mine.flatMap(([key, p]) => [...names(p.names), ...small([rolesOf(direct(key))], 1)])], rights: new Set(mine.flatMap(([key]) => [...direct(key)])) })
     }
-    const used = new Set(), arrows = nodes.flatMap((node, i) => areas.flatMap((area, j) => {
+    const alone = users.map(u => u.username).filter(name => !placed.has(name)), off = list(realm.users).filter(u => u.enabled === false).length
+    const without = list(realm.clients).map(c => c?.clientId).filter(id => typeof id === 'string' && !BUILTIN_CLIENTS.test(id) && !(realm.realm === 'master' && id.endsWith('-realm')) && !list(realm.roles.client[id]).length).sort()
+    const others = [['Groups without a role here', idle], ['Users without group', small(names(alone), 0)], ['Clients without roles', small(names(without), 0)]].filter(([, all]) => all.length)
+    const arrows = nodes.flatMap((node, i) => areas.flatMap((area, j) => {
         const n = area.roles.filter(key => node.rights.has(key)).length, share = n / area.roles.length
-        if (!n) return []
-        used.add(j)
-        return [`who${i} -[${COLORS[i % COLORS.length][0]},thickness=${share > 2 / 3 ? 5 : share > 1 / 3 ? 3 : 1}]-> area${j}`]
+        return n ? [`who${i} -[${COLORS[i % COLORS.length][0]},thickness=${share > 2 / 3 ? 4 : share > 1 / 3 ? 2 : 1}]-> area${j}`] : []
     }))
     return [
-        `@startuml ${fileName(realm, 'access-map')}`, STYLE, 'left to right direction', 'skinparam ranksep 200', 'skinparam nodesep 12', '',
-        `title Which groups use which clients in the realm ${escape(realm.realm)}`, ...notShown(realm, clients), 'caption Subgroups are counted with their group. The thicker the arrow, the more roles of the client it gives', '',
-        ...nodes.map((n, i) => `${n.shape} "${n.label}" as who${i} ${COLORS[i % COLORS.length][1]};line:${COLORS[i % COLORS.length][0].slice(1)}`), '',
-        ...areas.flatMap((a, j) => used.has(j) ? [`rectangle "<b>${a.title}</b>\\n${plural(a.roles.length, 'role')}" as area${j}`] : []), '',
+        `@startuml ${fileName(realm, 'global')}`, STYLE, 'left to right direction', 'skinparam ranksep 200', 'skinparam nodesep 12', '',
+        `title Global view of the realm ${escape(realm.realm)}: ${plural(groupCount(realm.groups), 'group')}, ${plural(users.length, 'user')}, ${plural(areas.filter(a => a.client).length + without.length, 'client')}`, ...notShown(realm, clients),
+        `caption The thicker the arrow, the more roles of the client the group or its subgroups have${off ? `. Not shown: ${plural(off, 'disabled user')}` : ''}`, '',
+        ...nodes.map((n, i) => `rectangle "${n.lines.join('\\n')}" as who${i} ${COLORS[i % COLORS.length][1]};line:${COLORS[i % COLORS.length][0].slice(1)}`), '',
+        ...areas.map((a, j) => `rectangle "<b>${a.title}</b>\\n${small(names(a.roles.map(key => roles.get(key).name)), 0).join('\\n')}" as area${j}`), '',
+        ...others.map(([title, all], i) => `rectangle "<b>${title}</b>\\n${all.join('\\n')}" as other${i} #F1F5F9;line:${GREY.slice(1)};line.dashed`), '',
         ...arrows, '@enduml', '',
     ].join('\n')
 }
@@ -272,8 +302,8 @@ const choicesOf = (realms) => realms.flatMap(realm => clientsOf(realm).map(clien
 /** The text of a file with the views of every realm, from the most general to the details, for the chosen clients. */
 const drawRealms = (realms, chosen = choicesOf(realms), elk = false) => realms.flatMap(realm => {
     const clients = chosen.filter(c => c.realm === realm.realm).map(c => c.client), details = drawRealm(realm, clients)
-    // Not the map: with ELK, groups lose their colours
-    return [drawOverview(realm, clients), drawMap(realm, clients), ...['', ...clients].map(client => drawMatrix(realm, client, clients)), elk ? toggleElk(details) : details]
+    // Not the global view: with ELK, groups lose their colours
+    return [drawGlobal(realm, clients), drawOverview(realm, clients), ...['', ...clients].map(client => drawMatrix(realm, client, clients)), elk ? toggleElk(details) : details]
 }).filter(Boolean).join('\n')
 
-module.exports = { choicesOf, drawRealms, parseRealms, parseRealm, clientsOf, drawOverview, drawMap, drawMatrix, drawRealm }
+module.exports = { choicesOf, drawRealms, parseRealms, parseRealm, clientsOf, drawGlobal, drawOverview, drawMatrix, drawRealm }
