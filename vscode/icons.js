@@ -150,7 +150,7 @@ async function searchOnline(query, get = fetch, { sets: only, popular = '' } = O
     if (!query && !sets.size) throw new Error('no answer')
     return wanted.flatMap(([set, name]) => {
         const found = sets.get(set), icon = found?.icons?.[name]
-        const body = flatten(String(icon?.body ?? '').replace(/\s+/g, ' ')), width = icon?.width ?? found?.width ?? 16, height = icon?.height ?? found?.height ?? 16
+        const body = flatten(String(icon?.body ?? '').replace(/\s+/g, ' ')).replace(/"currentColor"/gi, `"${INK}"`), width = icon?.width ?? found?.width ?? 16, height = icon?.height ?? found?.height ?? 16
         // The JavaScript PlantUML, in Chrome, fails on an outline of more than 2000 letters
         if (body.length > 10000 || /<[^>]{1800}/.test(body) || !DRAWN.test(body) || body.includes('url(') || (TURNED.test(body) && /\bd="[^"]*A/.test(body)) || !(width > 0 && height > 0)) return []
         // PlantUML takes the size of the viewBox: here the same for every icon
@@ -162,5 +162,7 @@ async function searchOnline(query, get = fetch, { sets: only, popular = '' } = O
     })
 }
 const SIZE = 48
+/** For the icons without a colour, which PlantUML draws in white: seen on a light box and on a dark one. */
+const INK = '#64748B'
 
 module.exports = { PROVIDERS, ONLINE, APPS, browse, pictures, searchOnline, labelOf, idOf }

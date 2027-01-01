@@ -35,7 +35,7 @@ test('online icons: drawn by PlantUML at one size, and nothing else gets in the 
     const found = await icons.searchOnline('a key&x', get)
     assert.deepEqual(found.map(i => [i.sprite, i.origin]), [['a_b_key', 'Set, MIT'], ['a_b_wide', 'Set, MIT']])
     assert.match(found[1].definition, /^sprite a_b_wide <svg viewBox="0 0 48 48"><g transform="translate\(0 18\) scale\(0\.5\)">.*<\/svg>$/)
-    assert.ok(!found[0].definition.includes('\n') && found[0].picture.startsWith('data:image/svg+xml,'))
+    assert.ok(!found[0].definition.includes('\n') && !found[0].definition.includes('currentColor') && found[0].picture.startsWith('data:image/svg+xml,'))
     assert.ok(asked[0].includes('query=a%20key%26x&') && !asked.some(u => u.includes('..')))
     await assert.rejects(icons.searchOnline('x', async () => ({ ok: false, status: 503 })), /503/)
 })
