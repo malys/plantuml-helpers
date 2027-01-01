@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-const { parseRealms, parseRealm, clientsOf, drawRealm, drawOverview, drawMap, drawMatrix, drawRealms } = createRequire(import.meta.url)('../vscode/keycloak.js')
+const { parseRealms, parseRealm, clientsOf, drawRealm, drawGlobal, drawOverview, drawMatrix, drawRealms } = createRequire(import.meta.url)('../vscode/keycloak.js')
 
 const REALM = {
     realm: 'shop', defaultRole: { name: 'default-roles-shop' },
@@ -85,12 +85,23 @@ test('the overview counts the roles of each group in each client', () => {
     })
 })
 
-test('the map has one box for each group at the top, whatever the number of users', () => {
-    const users = Array.from({ length: 300 }, (_, i) => ({ username: `user${i}`, groups: [i % 2 ? '/Support/Lead' : '/Support/Paris', '/Support'] }))
-    const drawn = drawMap(read(REALM, { realm: 'shop', users }))
-    assert.match(drawn, /^rectangle "<b>Support<\/b>\\n<color:#64748B>300 users<\/color>\\n<size:11>Paris, Lead<\/size>" as who1 /m)
-    assert.deepEqual(drawn.match(/^who\d.*->.*/gm).map(l => l.replace(/\[#\w+,/, '[')), ['who0 -[thickness=1]-> area2', 'who1 -[thickness=5]-> area0', 'who1 -[thickness=5]-> area1', 'who1 -[thickness=3]-> area2'])
-    for (const view of [drawOverview, drawRealm]) assert.doesNotMatch(view(read(REALM, { realm: 'shop', users })), /user\d/)
+test('the global view has every group, user, client and role, with one box for each group at the top', () => {
+    const more = { realm: 'shop', clients: [{ clientId: 'orders' }, { clientId: 'old' }, { clientId: 'account' }], users: [{ username: 'lea' }, { username: 'max', groups: ['/Empty'] }] }
+    const drawn = drawGlobal(read({ ...REALM, clients: more.clients }, USERS, more)), box = (title) => drawn.match(new RegExp(`^rectangle "<b>${title}</b>(.*)" as (\\w+)`, 'm')) ?? assert.fail(`${title} in ${drawn}`)
+    const text = (title) => box(title)[1].replace(/<U\+00A0>|<[^>]*>/g, '').split('\\n').filter(Boolean)
+    assert.match(drawn, /^title Global view of the realm shop: 4 groups, 6 users, 3 clients$/m)
+    assert.match(drawn, /Not shown: 1 disabled user$/m)
+    assert.deepEqual(text('Support'), ['Paris', 'eve', 'Lead', 'ana, bob'])
+    assert.deepEqual(text('Rights given to users'), ['eve', 'orders: refund'])
+    assert.deepEqual(text('Service accounts'), ['sync', 'Realm roles: staff'])
+    assert.deepEqual([text('Groups without a role here'), text('Users without group'), text('Clients without roles')], [['Empty', 'max'], ['none, lea'], ['old']])
+    assert.deepEqual(text('hr'), ['admin'])
+    for (const client of ['Realm roles', 'hr', 'orders']) assert.match(drawn, new RegExp(`^${box('Support')[2]} -\\[.*\\]-> ${box(client)[2]}$`, 'm'))
+    assert.doesNotMatch(drawn, /hunter2/)
+    // Hundreds of users: still one box, with a limit that is told
+    const users = Array.from({ length: 300 }, (_, i) => ({ username: `user${i}`, groups: ['/Support'] })), large = drawGlobal(read(REALM, { realm: 'shop', users }))
+    assert.equal(large.match(/^rectangle/gm).length, 6)
+    assert.match(large, /user59.*\+240 more/)
 })
 
 test('the matrix of a client tells what is given from what is inherited', () => {
@@ -114,7 +125,7 @@ test('the matrix of a client tells what is given from what is inherited', () => 
 // The build draws this file with the Java PlantUML
 test('the views of a realm, from the most general to the details', () => {
     const drawn = drawRealms(parseRealms([REALM, USERS].map(c => ({ text: JSON.stringify(c) }))), undefined, true)
-    assert.deepEqual(drawn.match(/^@startuml .*|^!pragma.*/gm), ['overview', 'access-map', 'realm-roles', 'client-hr', 'client-orders', 'roles'].map(v => `@startuml shop-${v}`).concat('!pragma layout elk'))
+    assert.deepEqual(drawn.match(/^@startuml .*|^!pragma.*/gm), ['global', 'overview', 'realm-roles', 'client-hr', 'client-orders', 'roles'].map(v => `@startuml shop-${v}`).concat('!pragma layout elk'))
     const file = new URL('fixtures/keycloak.puml', import.meta.url)
     if (process.env.UPDATE_FIXTURES) fs.writeFileSync(file, drawn)
     assert.equal(fs.readFileSync(file, 'utf8'), drawn, 'UPDATE_FIXTURES=1 writes it again')

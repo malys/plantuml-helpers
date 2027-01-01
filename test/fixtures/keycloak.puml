@@ -1,23 +1,4 @@
-@startuml shop-overview
-
-title Who can access what in the realm shop
-
-label overview [
-Number of roles of each group in each client, with those it inherits. The darker, the more roles of this client it has.
-All the others also have the rights of <b>Every user</b>.
- 
-|= |= Realm roles\n1 role |= hr\n1 role |= orders\n5 roles |
-| <b>Every user</b> | | |<#DBEAFE> 1 |
-| <b>Support</b> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#DBEAFE> 1 |
-| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b>  <color:#64748B>eve</color> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#DBEAFE> 1 |
-| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b>  <color:#64748B>ana, bob</color> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#93C5FD> 3 |
-| <i>Rights given to users, outside of groups</i>  <color:#64748B>1 user</color> | | |<#DBEAFE> 1 |
-| <i>Service accounts</i>  <color:#64748B>1 account</color> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#DBEAFE> 1 |
- 
-]
-@enduml
-
-@startuml shop-access-map
+@startuml shop-global
 <style>
 root {
   FontColor #1E293B
@@ -47,26 +28,46 @@ left to right direction
 skinparam ranksep 200
 skinparam nodesep 12
 
-title Which groups use which clients in the realm shop
-caption Subgroups are counted with their group. The thicker the arrow, the more roles of the client it gives
+title Global view of the realm shop: 4 groups, 4 users, 2 clients
+caption The thicker the arrow, the more roles of the client the group or its subgroups have. Not shown: 1 disabled user
 
-actor "<b>Every user</b>" as who0 #DBEAFE;line:2563EB
-rectangle "<b>Support</b>\n<color:#64748B>eve, ana, bob</color>\n<size:11>Paris, Lead</size>" as who1 #FFEDD5;line:C2410C
-rectangle "<b>Given to users</b>\n<color:#64748B>eve</color>" as who2 #DCFCE7;line:15803D
-rectangle "<b>Service accounts</b>\n<color:#64748B>sync</color>" as who3 #F3E8FF;line:7E22CE
+rectangle "<b>Every user</b>" as who0 #DBEAFE;line:2563EB
+rectangle "<b>Support</b>\n<U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b>\n<U+00A0><U+00A0><U+00A0><U+00A0><color:#64748B>eve</color>\n<U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b>\n<U+00A0><U+00A0><U+00A0><U+00A0><color:#64748B>ana, bob</color>" as who1 #FFEDD5;line:C2410C
+rectangle "<b>Rights given to users</b>\neve\n<U+00A0><U+00A0><U+00A0><U+00A0><color:#64748B>orders: refund</color>" as who2 #DCFCE7;line:15803D
+rectangle "<b>Service accounts</b>\nsync\n<U+00A0><U+00A0><U+00A0><U+00A0><color:#64748B>Realm roles: staff</color>" as who3 #F3E8FF;line:7E22CE
 
-rectangle "<b>Realm roles</b>\n1 role" as area0
-rectangle "<b>hr</b>\n1 role" as area1
-rectangle "<b>orders</b>\n5 roles" as area2
+rectangle "<b>Realm roles</b>\n<color:#64748B>staff</color>" as area0
+rectangle "<b>hr</b>\n<color:#64748B>admin</color>" as area1
+rectangle "<b>orders</b>\n<color:#64748B>admin, refund, read, own, a'~__b<U+0025>x()</color>" as area2
+
+rectangle "<b>Groups without a role here</b>\n<b>Empty</b>" as other0 #F1F5F9;line:94A3B8;line.dashed
+rectangle "<b>Users without group</b>\n<color:#64748B>none</color>" as other1 #F1F5F9;line:94A3B8;line.dashed
 
 who0 -[#2563EB,thickness=1]-> area2
-who1 -[#C2410C,thickness=5]-> area0
-who1 -[#C2410C,thickness=5]-> area1
-who1 -[#C2410C,thickness=3]-> area2
+who1 -[#C2410C,thickness=4]-> area0
+who1 -[#C2410C,thickness=4]-> area1
+who1 -[#C2410C,thickness=2]-> area2
 who2 -[#15803D,thickness=1]-> area2
-who3 -[#7E22CE,thickness=5]-> area0
-who3 -[#7E22CE,thickness=5]-> area1
-who3 -[#7E22CE,thickness=1]-> area2
+who3 -[#7E22CE,thickness=4]-> area0
+@enduml
+
+@startuml shop-overview
+
+title Who can access what in the realm shop
+
+label overview [
+Number of roles of each group in each client, with those it inherits. The darker, the more roles of this client it has.
+All the others also have the rights of <b>Every user</b>.
+ 
+|= |= Realm roles\n1 role |= hr\n1 role |= orders\n5 roles |
+| <b>Every user</b> | | |<#DBEAFE> 1 |
+| <b>Support</b> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#DBEAFE> 1 |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Paris</b>  <color:#64748B>eve</color> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#DBEAFE> 1 |
+| <U+00A0><U+00A0><U+00A0><U+00A0><b>Lead</b>  <color:#64748B>ana, bob</color> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#93C5FD> 3 |
+| <i>Rights given to users, outside of groups</i>  <color:#64748B>1 user</color> | | |<#DBEAFE> 1 |
+| <i>Service accounts</i>  <color:#64748B>1 account</color> |<#2563EB> <color:#FFFFFF>1</color> |<#2563EB> <color:#FFFFFF>1</color> |<#DBEAFE> 1 |
+ 
+]
 @enduml
 
 @startuml shop-realm-roles

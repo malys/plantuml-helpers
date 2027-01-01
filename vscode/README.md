@@ -24,12 +24,12 @@ All of them share one modern style. The examples of the PlantUML guide are avail
 
 **New Diagram from Keycloak** draws who can do what, from the most general view to the details. They are diagrams of one file: choose one in the list of the visual editor.
 
+* **global**: the whole realm on one page. Each group at the top is a box with its subgroups and users, each client a box with its roles, and arrows tell who uses what. Groups, users and clients without rights are there too;
 * **overview**: one table with the groups, the clients, and how many roles each group has in each client. The darker, the more roles;
-* **access-map**: the same as a drawing, with an arrow from each group at the top to the clients it uses;
 * **client-...**, one for each client: who has each role, with ● when it is given directly and ○ when it is inherited, and the roles that nobody has;
 * **roles**: all the groups and roles, and the roles that these include.
 
-Users who only have the rights of their groups are counted in these groups. Those with roles of their own are drawn.
+In the other views, users who only have the rights of their groups are counted in these groups. Disabled users are left out.
 
 It reads the JSON files that Keycloak exports or imports, one or several at once: a realm, a list of realms, a partial import, and the `-users-` files of a full export. The *Partial export* of the console, with "Include groups and roles" and "Include clients", has no users. Nothing connects to your server, and passwords and secrets never get in a diagram.
 
