@@ -138,7 +138,9 @@ async function scenario() {
         if (!e.data.test) return
         e.stopImmediatePropagation()
         if (e.data.test === 'look') return parent.postMessage({ look: getComputedStyle(document.querySelector('#canvas')).backgroundColor }, '*')
-        const byId = (id) => document.getElementById(id)
+        const byId = (id) => document.getElementById(id), compare = async () => { for (;;) { if (byId('compare')?.style.display === 'flex') return byId('compare'); await new Promise(r => setTimeout(r, 50)) } }
+        if (e.data.test === 'offer') { const pictures = [...(await compare()).querySelectorAll('img')]; await Promise.all(pictures.map(p => p.decode())); return parent.postMessage({ offer: pictures.map(p => p.naturalWidth > 10) }, '*') }
+        if (e.data.test === 'apply') return (await compare()).querySelector('.main').click()
         if (e.data.test === 'bar') return parent.postMessage({ bar: { titles: [...byId('list').options].map(o => o.text), one: byId('list').hidden, rank: byId('list').value, theme: byId('theme').value, themes: byId('theme').options.length > 30, outline: !byId('send').hidden, png: !byId('png').hidden } }, '*')
         if (e.data.test === 'click') return byId(e.data.id).click()
         if (e.data.test === 'change') { byId(e.data.id).value = e.data.value; return byId(e.data.id).dispatchEvent(new Event('change')) }
@@ -281,12 +283,60 @@ async function scenario() {
         const realm = { realm: 'shop', groups: [{ name: 'Support', clientRoles: { orders: ['read'], hr: ['boss'] } }] }, files = new DataTransfer()
         files.items.add(new File([JSON.stringify(realm)], 'realm.json'))
         $('file').click = () => { $('file').files = files.files; $('file').dispatchEvent(new Event('change')) }
-        $('keycloak').click()
+        $('import').click()
         await until('the choice of clients', () => $('ask').open)
         $('choices').querySelector('input').click()
         $('ask').querySelector('button').click()
         const views = await bar('the views', b => b.titles.length === 4)
         result.keycloak = [$('file').accept, views.titles, $('text').value.includes('Client orders'), $('text').value.includes('Client hr'), (await (await draw('svg')).text()).includes('Support')]
+        // Other files of a project, then the new tools on them
+        const compose = new DataTransfer()
+        compose.items.add(new File(['services:\n  web:\n    image: nginx\n    depends_on: [db]\n  db:\n    image: postgres:16\n'], 'docker-compose.yml'))
+        $('file').click = () => { $('file').files = compose.files; $('file').dispatchEvent(new Event('change')) }
+        $('import').click()
+        await until('the compose file', () => $('text').value.includes('web --> db'))
+        result.compose = [$('name').value, /postgres/.test(await (await draw('svg')).text())]
+        type('@startuml\n\n@enduml\n')
+        await until('the line of text', () => $('text').value.includes('api --> postgresql') || act({ type: 'quick', text: 'API > PostgreSQL : reads' }) && false)
+        result.quick = /reads/.test(await (await draw('svg')).text())
+        // With a logo, which is drawn too
+        const logo = new OffscreenCanvas(20, 20), ink = logo.getContext('2d')
+        ink.fillStyle = '#ff00ff'; ink.fillRect(0, 0, 20, 20)
+        const address = await new Promise(async resolve => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsDataURL(await logo.convertToBlob()) })
+        act({ type: 'brand', brand: { color: '#0F766E', font: '', logo: address } })
+        await until('the look', () => $('text').value.includes('#0F766E'))
+        const own = await createImageBitmap(await draw('png')), view = new OffscreenCanvas(own.width, own.height).getContext('2d')
+        view.drawImage(own, 0, 0)
+        const dots = view.getImageData(0, 0, own.width, own.height).data
+        let magenta = 0
+        for (let i = 0; i < dots.length; i += 4) if (dots[i] > 240 && dots[i + 1] < 15 && dots[i + 2] > 240) magenta++
+        result.logo = magenta >= 300 || [magenta, own.width, own.height]
+        $('new').click()
+        result.fresh = $('text').value.includes('#0F766E')
+        act({ type: 'brand', brand: null })
+        await until('no look', () => !$('text').value.includes('#0F766E'))
+        // Beautify: the page shows both, and writes only after Apply
+        type('@startuml\nnode A\nA -left-> B\n@enduml\n')
+        const offered = new Promise(resolve => window.addEventListener('message', function heard({ data }) { if (data.offer) { window.removeEventListener('message', heard); resolve(data.offer) } }))
+        act({ type: 'beautify' })
+        inFrame({ test: 'offer' })
+        result.beautify = [await offered, $('text').value.includes('-left->')]
+        inFrame({ test: 'apply' })
+        await until('the cleaner diagram', () => $('text').value.includes('A --> B'))
+        // What goes to the clipboard
+        const clips = []
+        Object.defineProperty(navigator, 'clipboard', { value: { write: async ([item]) => { clips.push(await item.getType('image/png')) }, writeText: async (text) => { clips.push(text) } } })
+        $('copy').click()
+        const clip = await until('the copied image', () => clips[0])
+        result.copy = [clip.type, clip.size > 500]
+        $('share').click()
+        result.shared = { link: await until('the link', () => clips[1]), text: $('text').value }
+        act({ type: 'present', on: true })
+        await until('the presentation', () => document.documentElement.classList.contains('presenting'))
+        result.present = [$('visual').offsetWidth === innerWidth, $('visual').offsetHeight === innerHeight]
+        act({ type: 'present', on: false })
+        await until('the end of the presentation', () => !document.documentElement.classList.contains('presenting'))
+        result.present.push($('visual').offsetHeight < innerHeight)
         type('@startuml\nfoo bar baz\n@enduml\n')
         $('message').textContent = ''
         $('svg').click()
@@ -295,7 +345,8 @@ async function scenario() {
     await fetch('/result', { method: 'POST', body: JSON.stringify(result) })
 }
 
-test('the built page draws with Graphviz and ELK, edits and exports', { skip: !chrome ? 'no Chrome' : !fs.existsSync(site) && 'run web/build.mjs first', timeout: 120000 }, async (t) => {
+/** The built page, with a function that runs in it before its own scripts, and what it posts. */
+async function serve(t, inside) {
     let finish
     const result = new Promise(resolve => { finish = resolve })
     const server = http.createServer(async (request, response) => {
@@ -304,15 +355,37 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
         if (!fs.existsSync(file)) { response.statusCode = 404; return response.end() }
         response.setHeader('content-type', { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' }[path.extname(file)] ?? 'text/plain')
         const content = fs.readFileSync(file)
-        response.end(name === '/index.html' ? content.toString().replace('<script src="modules.js">', () => `<script>(${scenario})()</script><script src="modules.js">`) : content)
+        response.end(name === '/index.html' ? content.toString().replace('<script src="modules.js">', () => `<script>(${inside})()</script><script src="modules.js">`) : content)
     })
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     t.after(() => { server.closeAllConnections?.(); server.close() })
-    browse(t, `http://127.0.0.1:${server.address().port}/`)
-    const { failure, error, ...others } = await result
+    return { address: `http://127.0.0.1:${server.address().port}/`, result }
+}
+
+test('the built page draws with Graphviz and ELK, edits and exports', { skip: !chrome ? 'no Chrome' : !fs.existsSync(site) && 'run web/build.mjs first', timeout: 120000 }, async (t) => {
+    const { address, result } = await serve(t, scenario)
+    browse(t, address)
+    const { failure, error, shared, ...others } = await result
     assert.equal(failure, undefined)
-    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: [34, 60, 60, 0, true, 'hidden', 60, true, 0], full: [true, true, true], keycloak: ['.json', ['1. shop-global', '2. shop-overview', '3. shop-client-orders', '4. shop-roles'], true, false, true], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true, online: [true, true],
+    const values = new URLSearchParams(new URL(shared.link).hash.slice(1))
+    assert.equal(await require('../vscode/render.js').decode(values.get('d')), shared.text)
+    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: [34, 60, 60, 0, true, 'hidden', 60, true, 0], full: [true, true, true], keycloak: ['.yml,.yaml,.sql,.ddl,.json', ['1. shop-global', '2. shop-overview', '3. shop-client-orders', '4. shop-roles'], true, false, true], compose: ['docker-compose.puml', true], quick: true, logo: true, fresh: true, beautify: [[true, true], true], copy: ['image/png', true], present: [true, true, true], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true, online: [true, true],
         several: [true, false, ['1. first', '2. Second'], '1', false, ['Two'], true, ['One'], true, ['Two'], false], code: true,
         theme: [true, true, true, '', 'blueprint'], look: ['rgb(30, 30, 30)', 'rgb(30, 30, 30)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'] })
     assert.match(error, /line 2: .*Syntax Error/)
+})
+
+/** Runs inside the page of a link: what it shows, and where it is kept. */
+async function visit() {
+    localStorage.setItem('plantuml-helpers.text', 'mine')
+    const text = () => document.getElementById('text').value
+    for (let i = 0; i < 100 && !text().includes('Shared'); i++) await new Promise(r => setTimeout(r, 100))
+    await fetch('/result', { method: 'POST', body: JSON.stringify([text(), document.getElementById('name').value, localStorage.getItem('plantuml-helpers.text')]) })
+}
+
+test('a link opens its diagram, and leaves the one of the reader alone', { skip: !chrome ? 'no Chrome' : !fs.existsSync(site) && 'run web/build.mjs first', timeout: 60000 }, async (t) => {
+    const text = '@startuml\nnode "Shared é"\n@enduml\n'
+    const { address, result } = await serve(t, visit)
+    browse(t, await require('../vscode/render.js').linkTo(address, text, 'x.puml'))
+    assert.deepEqual(await result, [text, 'x.puml', 'mine'])
 })

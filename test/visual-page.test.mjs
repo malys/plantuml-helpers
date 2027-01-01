@@ -82,6 +82,34 @@ function scenario(svg) {
             message({ error: 'line 2: <b>Syntax</b>', line: 2 })
             result.error = document.querySelector('#error span').innerHTML
             $('fix').click(); result.fix = take()
+            // One line of text, in the group that is selected
+            const bare = { svg, model: { ...model, quick: true, groups: 1, title: '' } }
+            message(bare); document.activeElement.blur(); key('Escape'); key('Escape')
+            $('quick').value = 'A > B'; $('quick').focus(); key('Enter'); click(corner); $('quick').value = 'C'; $('quick').focus(); key('Enter'); result.quick = [take(), $('quick').value]
+            message({ ...bare, select: { alias: 'u' } }); result.quick.push(document.activeElement.id)
+            // The links of one element: what is not linked to it fades
+            document.activeElement.blur(); key('Escape'); click(u); key('f')
+            const faded = () => [...document.querySelectorAll('#canvas [data-pick]')].filter(g => Number(getComputedStyle(g).opacity) < .5).map(g => g.dataset.pick)
+            result.light = [faded()]
+            message({ svg, model: { ...bare.model, relations: [] } }); click(u); result.light.push(faded().includes('{"alias":"e"}')); key('f'); result.light.push(faded())
+            message(bare); take()
+            // Tips, with their fixes
+            result.tips = [$('tips').textContent.trim()]
+            $('tips').click(); result.tips.push([...document.querySelectorAll('#form li')].map(li => li.firstChild.textContent))
+            ;[...document.querySelectorAll('#form button')].find(b => b.textContent === 'Write the texts').click(); save('uses'); result.labels = take()
+            $('tips').click(); [...document.querySelectorAll('#form button')].find(b => b.textContent === 'Write a title').click(); save('Shop'); result.named = take()
+            // Nothing changes before Apply
+            $('beautify').click(); message({ proposal: { image: '<svg xmlns="http://www.w3.org/2000/svg"/>', done: ['title'] } })
+            result.compare = [shown('compare'), $('compare').querySelectorAll('img').length, $('compare-title').textContent]
+            key('Delete'); key('g'); key('Escape'); result.compare.push(shown('compare'), take())
+            message({ proposal: { image: '<svg/>', done: ['title'] } }); $('compare').querySelector('.main').click(); result.compare.push(take())
+            $('brand').click(); $('form').querySelector('[name=color]').value = '#0f766e'; $('form').querySelector('[name=font]').value = 'a;b'; $('form').requestSubmit(); result.brand = [take()]
+            $('form').querySelector('[name=font]').value = 'Georgia'; $('form').requestSubmit(); result.brand.push(take())
+            // Presentation: the arrows change the diagram, nothing else can be changed
+            message({ file: { titles: ['1. A', '2. B', '3. C'], rank: 1, theme: '', themes: [], outline: false, brand: null } })
+            $('present').click(); key('ArrowRight'); key('ArrowLeft'); key('Delete'); fire('dblclick', center(pick('{"alias":"u"}')))
+            result.present = [take(), $('slide').textContent.trim(), getComputedStyle($('bar')).display, shown('form')]
+            key('Escape'); key('Escape'); result.present.push(take(), getComputedStyle($('bar')).display !== 'none')
             result.kept = !!document.querySelector('#canvas svg')
         } catch (error) { result.failure = String(error.stack) }
         report()
@@ -126,6 +154,14 @@ test('the page picks, connects, moves, edits and deletes', { skip: !chrome && 'n
         fix: [{ type: 'text', line: 2 }],
         error: 'line 2: &lt;b&gt;Syntax&lt;/b&gt;',
         kept: true,
+        quick: [[{ type: 'quick', text: 'A > B' }, { type: 'quick', text: 'C', parent: 'v' }], '', 'quick'],
+        light: [[], true, []],
+        tips: ['Tips 2', ['1 arrow does not say what it means.', 'No title: alone in a document, the diagram does not say what it shows.']],
+        labels: [{ type: 'labels', labels: [{ from: 'u', to: 'e', line: 7, label: 'uses' }] }],
+        named: [{ type: 'title', title: 'Shop' }],
+        compare: [true, 2, 'Beautify: title', false, [{ type: 'beautify' }], [{ type: 'accept' }]],
+        brand: [[], [{ type: 'brand', brand: { color: '#0f766e', font: 'Georgia', logo: '' } }]],
+        present: [[{ type: 'present', on: true }, { type: 'go', rank: 2 }, { type: 'go', rank: 0 }], '2. B   2/3', 'none', false, [{ type: 'present', on: false }], true],
     })
     assert.doesNotMatch(done.stdout, /<title>bad/)
 })

@@ -20,6 +20,17 @@ Run **PlantUML Helpers: New Diagram** from the command palette and pick a templa
 
 All of them share one modern style. The examples of the PlantUML guide are available too: type `puml`, `pgan`, `pmin`...
 
+### From the files of a project
+
+**New Diagram from Files** reads what you already have, one or several files at once:
+
+* **docker-compose**: the services by network, the open ports, and who calls whom, from `depends_on`, `links` and the addresses in the variables;
+* **Kubernetes** manifests: ingresses, services, workloads, volumes, config maps and secrets (their names only), by namespace. Render Helm charts first, with `helm template`;
+* **SQL**: the tables, columns and keys of `CREATE TABLE` and `ALTER TABLE`, with crow's feet;
+* **OpenAPI** or Swagger: the endpoints by tag, then the data.
+
+The values of variables, passwords and secrets never get in the diagram. JSON files of Keycloak work here too.
+
 ### From a Keycloak realm
 
 **New Diagram from Keycloak** draws who can do what, from the most general view to the details. They are diagrams of one file: choose one in the list of the visual editor.
@@ -45,12 +56,29 @@ Three commands, also in the right-click menu:
 
 ELK needs a recent PlantUML and Java 17 or later; the PlantUML bundled with the preview extension is too old. **Install Recent PlantUML** downloads the official one and sets up the preview. With ELK, `left to right direction` is ignored, and groups lose their own colours and dashed borders.
 
+## Fast and good-looking
+
+The second bar of the visual editor:
+
+* **Quick line**: write `Web > API > PostgreSQL, Redis : reads` and press `Enter`. `>` draws an arrow, `<>` both ways, a comma gives several, the text after `:` goes on the arrow, `;` starts another line. Known names get their icon and shape, and names that are already in the diagram are used again. With a group selected, the new shapes go in it. It works for architecture, C4, sequence, class and state diagrams.
+* **Icons** gives the known products of the whole diagram their icon and shape.
+* **Beautify** does it all in one go: manual placement removed, right-angle lines, modern style, icons, title, and a legend for C4. You see before and after, and nothing changes until *Apply*. Your colours, theme and direction stay.
+* **Tips** tells what makes the diagram hard to read, with a button for each: too many shapes, arrows without text, too many colours, elements linked to nothing, no title.
+* **My style**: your colour, font and logo, for the diagrams of this file and all the new ones. It is written in the file, so that everybody sees the same. To share it with a team, put `plantumlHelpers.brand` in the settings of the workspace.
+* **Show links** (`F`): click an element, and everything that is not linked to it fades.
+* **Present**: the diagrams of the file one after the other, with the arrow keys. In the browser it takes the whole screen; in VS Code it fills the panel. `Esc` comes back.
+
 ## Share on a wiki
 
 * **Export as PNG for a Wiki** (right-click in the diagram) writes an image to attach to your page. PlantUML keeps the code of the diagram inside it.
 * **Open the Code of a PNG** (right-click on a `.png` in the explorer, or from the command palette) gives that code back, ready to edit.
 
 Download the original image from the wiki: a screenshot, a thumbnail or a converted image has lost the code. Whoever can download the image can read the code, comments included. Files added with a local `!include` are not opened with it: the command tells you which ones the diagram needs.
+
+### Link and image
+
+* **Copy image**, in the visual editor, puts the diagram in the clipboard.
+* **Copy Link to the Web Editor** makes an address that opens the file in the browser, without an account. The link holds the whole text and nothing is stored on a server, but whoever has the link can read it. Some mail and chat programs cut very long links.
 
 ### Outline
 
@@ -135,4 +163,5 @@ docker run -d -p 127.0.0.1:8080:8080 plantuml/plantuml-server:jetty
 
 * `plantumlHelpers.libraries`: libraries whose macros are always suggested. Default: `C4`, `awslib14`, `azure`, `gcp`, `k8s`. The macros of `awslib20`, `gcp2026` and `ibm` need a PlantUML later than 1.2026.10. A library already included in the diagram always wins.
 * `plantumlHelpers.agent`: `claude`, `codex` or `ask` (default).
+* `plantumlHelpers.brand`: your colour, font and logo, filled by *My style*.
 * `plantumlHelpers.lint`: set to `false` to turn the checks off.

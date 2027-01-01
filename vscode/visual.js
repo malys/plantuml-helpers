@@ -9,6 +9,7 @@ const core = require('./core.js')
 const edit = require('./edit.js')
 const lines = require('./lines.js')
 const icon = require('./icons.js')
+const assist = require('./assist.js')
 const templates = Object.entries(require('./snippets/architecture.json'))
 const { run } = require('./cli.js')
 const { runWith, withSource } = require('./render.js')
@@ -39,9 +40,11 @@ const IMPLICIT = { SEQUENCE: 'participant', CLASS: 'class', STATE: 'state' }
 /** Commands of the extension that work on the diagram under the cursor. */
 const COMMANDS = { elk: 'toggleElk', style: 'toggleStyle', tidy: 'cleanLayout' }
 /** Those that ask questions or write elsewhere: the page does not wait for them. */
-const EXPORTS = { png: 'exportPng', open: 'openFromOutline', send: 'sendToOutline' }
+const EXPORTS = { png: 'exportPng', link: 'copyLink', open: 'openFromOutline', send: 'sendToOutline' }
 /** Actions that do not change the diagram on the page. */
-const FREE = ['ready', 'go', 'more']
+const FREE = ['ready', 'go', 'more', 'brand', 'present']
+/** The types that one line of text can draw, and those with colours of their own to replace. */
+const QUICK = /^(?:DESCRIPTION|SEQUENCE|CLASS|STATE)$/, BRANDED = /^[ \t]*@start(?:uml|mindmap|wbs|gantt)\b/
 
 const titleOf = ({ text }, i) => `${i + 1}. ${(text.match(/^[ \t]*@start\w+[ \t]+(\S.*)/)?.[1] ?? text.match(/^[ \t]*title[ \t]+(\S.*)/m)?.[1] ?? 'Diagram').trim().slice(0, 40)}`
 /** The visual editors that are open, by document. */
@@ -50,9 +53,10 @@ const opened = new Map()
 /**
  * Opens the visual editor of the active document, or shows it again.
  * `engine`, if any: { folder, draws(text) }, the PlantUML that runs in the page and the diagrams it can draw. The others use run().
- * `outline`: whether the host has the commands for Outline.
+ * `outline`: whether the host is VS Code, with its commands for Outline.
+ * `brand`: { get(), set(value) } keeps the colours, font and logo of the user. `present(on)`, if any, gives the page the whole screen.
  */
-function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = [], outline = false }) {
+function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = [], outline = false, brand: kept = { get() {}, set() {} }, present }) {
     const editor = vscode.window.activeTextEditor
     if (editor?.document.languageId !== 'plantuml') return vscode.window.showWarningMessage('Open a PlantUML file first.')
     const { document } = editor
@@ -78,6 +82,9 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
 
     let timer, turn = 0, type = 'DESCRIPTION', select, icons = new Map(), looking = 0
     const pictures = new Map()
+    /** A new diagram gets the look of the user, if there is one. */
+    const brandNow = () => core.readBrand(kept.get()), dress = (text) => brandNow() ? core.setBrand(text, brandNow()) : text
+    let proposal // the cleaner diagram that the page shows next to the present one
     // What the page is drawing. It says when its script has started
     const jobs = new Map()
     let started, lastJob = 0
@@ -99,7 +106,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
     let told
     function tell() {
         const all = core.blocks(document.getText())
-        const file = { titles: all.map(titleOf), rank, theme: all[rank] ? core.themeOf(all[rank].text) : '', themes, outline }
+        const file = { titles: all.map(titleOf), rank, theme: all[rank] ? core.themeOf(all[rank].text) : '', themes, outline, brand: brandNow() }
         if (told === (told = JSON.stringify(file))) return
         panel.webview.postMessage({ file })
     }
@@ -136,7 +143,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         if (lines.TYPES[type]) {
             const steps = lines.steps(text, type), labels = [...new Set(steps.filter(s => s.fields.duration).map(s => s.fields.label))]
             const who = [...text.matchAll(/^[ \t]*(?:robust|concise|binary|clock|analog)\b(?:.* as)? (\w+)/gm)].map(m => m[1])
-            return { type, title: lines.TYPES[type].title, tree: !!lines.TYPES[type].tree, empty: !steps.length, steps: steps.map(({ line, end, opens, fields }) => ({ line, end, opens, fields })),
+            return { type, title: core.titleOf(text), tree: !!lines.TYPES[type].tree, empty: !steps.length, steps: steps.map(({ line, end, opens, fields }) => ({ line, end, opens, fields })),
                 choices: { ...(labels.length ? { after: labels } : {}), ...(who.length ? { who } : {}) },
                 elements: {}, relations: [], palettes: [{ title: lines.TYPES[type].title, kinds: lines.kindsOf(type), groups: [] }].filter(p => p.kinds.length), style: text.includes(core.STYLE) }
         }
@@ -158,7 +165,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
             if (kind) known[alias] = { kind, fields: { label: alias, ...(type === 'CLASS' ? { members: '' } : {}) }, implicit: true, color: '' }
         }
         return {
-            type, empty, isC4, elements: known,
+            type, empty, isC4, title: core.titleOf(text), quick: QUICK.test(type), groups: assist.groupsOf(diagram).length, elements: known,
             relations: relations.map(({ from, to, line, arrow, macro, fields }) => ({ from, to, line, fields, arrow: arrow ? edit.paint(arrow) : macro.name, color: edit.colorOf(diagram, { line, arrow, macro }), dashed: arrow && /^(DESCRIPTION|CLASS|SEQUENCE)$/.test(type) ? edit.isDashed(arrow, type === 'SEQUENCE') : undefined })),
             arrows: ARROWS[isC4 ? 'C4' : type] ?? {}, cloud,
             providers: type === 'DESCRIPTION' || (empty && PALETTES[type]) ? [...icon.PROVIDERS, icon.ONLINE].map(({ lib, title }) => ({ lib, title })) : [],
@@ -177,6 +184,8 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         const names = [...new Set((catalog.file('archimate/Archimate')?.m ?? []).filter(m => /^\$alias, \$label/.test(m[2])).map(m => m[0]))].filter(n => /^(?:Strategy|Business|Application|Technology|Physical|Motivation|Implementation)_/.test(n))
         return [...new Set(names.map(n => n.split('_')[0]))].map(layer => ({ title: layer, kinds: names.filter(n => n.startsWith(`${layer}_`)), groups: [] }))
     }
+
+    const dressed = (text) => BRANDED.test(text) ? dress(text) : text
 
     async function refresh() {
         const mine = ++turn
@@ -245,6 +254,8 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         }
         return { text, names }
     }
+    /** What assist.js needs to know. */
+    const context = () => ({ type, resolve, libraries: libraries(document) })
     const elementOf = (text, alias) => edit.parse(text, catalog).elements.get(alias)
     const relationOf = (text, { from, to, line }) => edit.parse(text, catalog).relations.find(r => r.line === line && r.from === from && r.to === to)
     const strings = (values) => Object.fromEntries(Object.entries(values ?? {}).filter(([k, v]) => /^(label|techn|type|descr|members|then|else|duration|after|date|time|who|state|note|address|value|code|from|to)$/.test(k) && typeof v === 'string'))
@@ -254,7 +265,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         go: (_before, { rank: next }) => goTo(next),
         async more() {
             const text = document.getText()
-            await write(text.length, text.length, `${/[^\n]$/.test(text) ? '\n' : ''}\n@startuml\n\n@enduml\n`)
+            await write(text.length, text.length, `${/[^\n]$/.test(text) ? '\n' : ''}\n${dress('@startuml\n\n@enduml')}\n`)
             await goTo(core.blocks(document.getText()).length - 1)
         },
         theme: (before, { name }) => (name === '' || themes.includes(name)) && apply(before, core.setTheme(before.text, name)),
@@ -267,8 +278,66 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         browse: (_before, { lib, category }) => icon.PROVIDERS.some(p => p.lib === lib) && offer({ query: '', lib, category }, icon.browse(catalog, lib, category)),
         template(before, { name }) {
             const found = templates.find(([, t]) => t.prefix[0] === name)
-            return found && apply(before, core.expand(found[1].body.join('\n')).replace(/\n\n(@end\w+)$/, '\n$1'))
+            return found && apply(before, dressed(core.expand(found[1].body.join('\n')).replace(/\n\n(@end\w+)$/, '\n$1')))
         },
+        quick(before, { text, parent }) {
+            if (typeof text !== 'string' || !text.trim() || !QUICK.test(type)) return
+            const fresh = describe(before.text).empty && !core.themeOf(before.text) && !core.hasBrand(before.text) && !before.text.includes(core.STYLE)
+            const after = assist.quick(fresh ? (brandNow() ? dress(before.text) : core.toggleStyle(before.text)) : before.text, catalog, text, { ...context(), parent })
+            return after.alias && apply(before, after.text, { alias: after.alias })
+        },
+        icons(before) {
+            const { text, count } = type === 'DESCRIPTION' ? assist.addIcons(before.text, catalog, context()) : { count: 0 }
+            return count ? apply(before, text) : vscode.window.showInformationMessage('No other known product in the names of this diagram.')
+        },
+        async beautify(before) {
+            const one = core.blocks(document.getText()).length === 1
+            const { text, done } = assist.beautify(before.text, catalog, { ...context(), brand: brandNow(), fileName: one ? document.fileName : '' })
+            if (!done.length) return vscode.window.showInformationMessage('This diagram is already clean.')
+            const result = await render(text), image = result?.image?.toString('utf8')
+            if (!image?.includes('<svg')) return vscode.window.showWarningMessage(`The cleaner diagram cannot be drawn: ${result?.error ?? 'no PlantUML found'}`)
+            proposal = { before, text }
+            panel.webview.postMessage({ proposal: { image, done } })
+        },
+        accept() {
+            const made = proposal
+            proposal = undefined
+            return made && apply(made.before, made.text)
+        },
+        title: (before, { title }) => typeof title === 'string' && title.trim() && apply(before, core.setTitle(before.text, title.trim().slice(0, 200))),
+        /** The texts of several arrows at once: [{ from, to, line, label }] */
+        labels(before, { labels }) {
+            let text = before.text
+            for (const { label, ...link } of Array.isArray(labels) ? labels : []) {
+                const item = relationOf(text, link)
+                if (item && typeof label === 'string' && label.trim()) text = edit.setFields(text, catalog, item, { label: label.trim() })
+            }
+            return apply(before, text)
+        },
+        plain(before) {
+            const { elements, relations } = edit.parse(before.text, catalog)
+            return apply(before, [...elements.values(), ...relations].reduce((text, item) => edit.setColor(text, catalog, item, ''), before.text))
+        },
+        async split(before) {
+            const parts = assist.split(before.text, catalog), text = document.getText()
+            if (!parts.length) return
+            await write(text.length, text.length, `${/[^\n]$/.test(text) ? '\n' : ''}\n${parts.join('\n\n')}\n`)
+            vscode.window.showInformationMessage(`${parts.length} diagrams added to the file: choose one in the list.`)
+        },
+        /** Keeps the look of the user, and gives it to every diagram of the file. Null forgets it. */
+        async brand(_before, { brand }) {
+            const wanted = brand === null ? null : core.readBrand(brand)
+            if (brand !== null && !wanted) return
+            await kept.set(wanted)
+            const text = document.getText(), unix = text.replace(/\r\n/g, '\n')
+            let after = unix
+            for (const b of core.blocks(unix).reverse()) if (BRANDED.test(b.text)) after = after.slice(0, b.start) + core.setBrand(b.text, wanted) + after.slice(b.end)
+            told = undefined
+            if (after === unix) return tell()
+            const { from, to, text: put } = core.change(text, text.includes('\r\n') ? after.replace(/\n/g, '\r\n') : after)
+            await write(from, to, put)
+        },
+        present: (_before, { on }) => present?.(!!on),
         text(before, { alias, link, step, line }) {
             const item = step !== undefined ? { line: step } : alias ? elementOf(before.text, alias) ?? edit.parse(before.text, catalog).relations.find(r => r.from === alias || r.to === alias)
                 : link ? relationOf(before.text, link) : { line: Math.max(0, line - 1) }
@@ -450,6 +519,8 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         subscriptions.forEach(s => s.dispose())
     })
     const visual = {
+        /** The page left or entered the whole screen. */
+        presenting: (on) => panel.webview.postMessage({ present: on }),
         /** The rank of the diagram that is shown. */
         get rank() { return rank },
         reveal: () => panel.reveal(),

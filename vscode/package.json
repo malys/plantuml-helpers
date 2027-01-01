@@ -69,6 +69,16 @@
         "category": "PlantUML Helpers"
       },
       {
+        "command": "plantumlHelpers.newFromFiles",
+        "title": "New Diagram from Files (docker-compose, Kubernetes, SQL, OpenAPI)",
+        "category": "PlantUML Helpers"
+      },
+      {
+        "command": "plantumlHelpers.copyLink",
+        "title": "Copy Link to the Web Editor",
+        "category": "PlantUML Helpers"
+      },
+      {
         "command": "plantumlHelpers.insertIcon",
         "title": "Insert Icon",
         "category": "PlantUML Helpers"
@@ -153,6 +163,16 @@
           "default": true,
           "scope": "resource",
           "description": "Report missing includes, unknown or duplicate aliases, and C4 diagrams without title, legend or technology."
+        },
+        "plantumlHelpers.brand": {
+          "type": ["object", "null"],
+          "default": null,
+          "markdownDescription": "Your main colour (`#rrggbb`), font and logo (a small PNG as a `data:` address) for every new diagram. The button *My style* of the visual editor fills it. In the settings of a workspace, a team shares it.",
+          "properties": {
+            "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+            "font": { "type": "string" },
+            "logo": { "type": "string" }
+          }
         },
         "plantumlHelpers.engine": {
           "type": "string",

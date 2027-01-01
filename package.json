@@ -29,6 +29,7 @@
     "zx": "^7.2.3"
   },
   "devDependencies": {
-    "elkjs": "0.12.2"
+    "elkjs": "0.12.2",
+    "yaml": "2.4.1"
   }
 }
