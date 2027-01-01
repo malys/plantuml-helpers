@@ -285,7 +285,7 @@ async function scenario() {
         await until('the choice of clients', () => $('ask').open)
         $('choices').querySelector('input').click()
         $('ask').querySelector('button').click()
-        const views = await bar('the three views', b => b.titles.length === 3)
+        const views = await bar('the views', b => b.titles.length === 4)
         result.keycloak = [$('file').accept, views.titles, $('text').value.includes('Client orders'), $('text').value.includes('Client hr'), (await (await draw('svg')).text()).includes('Support')]
         type('@startuml\nfoo bar baz\n@enduml\n')
         $('message').textContent = ''
@@ -311,7 +311,7 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
     browse(t, `http://127.0.0.1:${server.address().port}/`)
     const { failure, error, ...others } = await result
     assert.equal(failure, undefined)
-    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: [34, 60, 60, 0, true, 'hidden', 60, true, 0], full: [true, true, true], keycloak: ['.json', ['1. shop-roles', '2. shop-access-map', '3. shop-access-matrix'], true, false, true], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true, online: [true, true],
+    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: [34, 60, 60, 0, true, 'hidden', 60, true, 0], full: [true, true, true], keycloak: ['.json', ['1. shop-overview', '2. shop-access-map', '3. shop-client-orders', '4. shop-roles'], true, false, true], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true, online: [true, true],
         several: [true, false, ['1. first', '2. Second'], '1', false, ['Two'], true, ['One'], true, ['Two'], false], code: true,
         theme: [true, true, true, '', 'blueprint'], look: ['rgb(30, 30, 30)', 'rgb(30, 30, 30)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'] })
     assert.match(error, /line 2: .*Syntax Error/)

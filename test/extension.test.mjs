@@ -423,7 +423,7 @@ test('Keycloak: draws the roles of the chosen clients', { skip: !built && 'run t
     vscode.workspace.openTextDocument = async ({ content }) => doc(opened = content)
     Object.assign(vscode.window, { showOpenDialog: async () => [{ fsPath: file }], showQuickPick: async (items) => picks(items), showErrorMessage: (m) => { error = m } })
     await commands['plantumlHelpers.newFromKeycloak']()
-    assert.ok(opened.includes('Client orders') && !opened.includes('Client hr'))
+    assert.ok(opened.includes('shop-client-orders') && !opened.includes('shop-client-hr'))
     opened = undefined
     picks = () => undefined // cancelled
     await commands['plantumlHelpers.newFromKeycloak']()
