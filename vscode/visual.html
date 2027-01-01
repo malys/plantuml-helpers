@@ -784,7 +784,8 @@ function showFile({ titles, rank, theme, themes, outline }) {
     $('theme').value = theme
     $('theme').hidden = !themes.length
     $('theme').disabled = !titles.length
-    $('from').hidden = $('send').hidden = !outline
+    // The web page, which has no Outline, has its own buttons to export
+    $('png').hidden = $('from').hidden = $('send').hidden = !outline
 }
 $('first').onclick = () => openPalette()
 $('back').onclick = () => act('undo')

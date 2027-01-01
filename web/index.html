@@ -20,10 +20,15 @@ label { display: inline-flex; gap: 5px; align-items: center; }
 #privacy { color: #555; }
 header a { margin-left: auto; color: #0060ad; }
 main { flex: 1; min-height: 0; display: flex; }
-#code { position: relative; flex: none; overflow: hidden; border-right: 1px solid #ccc; }
+#code { position: relative; flex: none; width: var(--code, 34%); overflow: hidden; }
+#split { flex: none; width: 7px; cursor: col-resize; touch-action: none; background: #ccc; }
+#split:hover, #split:focus-visible { background: #0078d4; }
+/* Not display: none, which would lose the place in the text */
+.closed #code, .full #code { width: 0; height: auto; visibility: hidden; }
+.full header, .full #split { display: none; }
 /* The colours are drawn under the text area, whose own text is transparent: both need the same letters at the same place */
 #text, #colors { margin: 0; padding: 10px; border: 0; font: 13px/1.5 ui-monospace, Consolas, monospace; font-variant-ligatures: none; letter-spacing: 0; white-space: pre; tab-size: 2; }
-#text { display: block; position: relative; width: 34vw; min-width: 180px; max-width: 80vw; height: 100%; overflow: auto; resize: horizontal; color: transparent; caret-color: #222; background: none; }
+#text { display: block; position: relative; width: 100%; height: 100%; overflow: auto; resize: none; color: transparent; caret-color: #222; background: none; }
 #text::selection { color: transparent; background: rgba(0, 120, 212, .3); }
 #colors { position: absolute; top: 0; left: 0; pointer-events: none; }
 .comment { color: #4d7a3a; }
@@ -38,7 +43,8 @@ main { flex: 1; min-height: 0; display: flex; }
 .dark { color-scheme: dark; }
 .dark body { color: #ccc; background: #1e1e1e; }
 .dark header { background: #2a2a2b; }
-.dark :is(header, #code) { border-color: #4d4d4d; }
+.dark header { border-color: #4d4d4d; }
+.dark #split:not(:hover, :focus-visible) { background: #4d4d4d; }
 .dark :is(button, input, select) { background: #3a3a3b; border-color: #6b6b6b; }
 .dark button:hover { background: #4a4a4b; }
 .dark #privacy { color: #a6a6a6; }
@@ -66,8 +72,9 @@ main { flex: 1; min-height: 0; display: flex; }
 #message:empty { display: none; }
 @media (max-width: 700px) {
     main { flex-direction: column; }
-    #code { height: 30%; border-right: 0; border-bottom: 1px solid #ccc; }
-    #text { width: 100% !important; max-width: none; resize: none; } /* also after a resize by hand */
+    #code { width: auto; height: var(--code, 34%); }
+    #split { width: auto; height: 11px; cursor: row-resize; }
+    .closed #code, .full #code { width: auto; height: 0; }
 }
 </style>
 </head>
@@ -75,12 +82,14 @@ main { flex: 1; min-height: 0; display: flex; }
 <header>
 <h1>PlantUML Helpers</h1>
 <button id="new">New</button>
-<button id="open" title="A PlantUML file, or the JSON files that Keycloak exports or imports">Open</button>
+<button id="open" title="Open a PlantUML file">Open</button>
+<button id="keycloak" title="Draw the users, groups and roles of a realm, from the JSON files that Keycloak exports or imports">Import Keycloak</button>
 <input id="file" type="file" accept=".puml,.plantuml,.pu,.iuml,.wsd,.txt,.json" multiple hidden>
 <input id="name" aria-label="File name" size="18">
 <button id="puml">Save .puml</button>
 <button id="svg">SVG</button>
 <button id="png">PNG</button>
+<button id="full" title="The diagram alone, on the whole screen. Esc comes back">Full screen</button>
 <label>Editor <select id="look"><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 <label>Server (optional) <input id="server" type="url" placeholder="https://plantuml.example.com" aria-describedby="privacy"></label>
 <span id="privacy"></span>
@@ -91,6 +100,7 @@ main { flex: 1; min-height: 0; display: flex; }
 <pre id="colors" aria-hidden="true"></pre>
 <textarea id="text" aria-label="PlantUML text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
 </div>
+<div id="split" role="separator" tabindex="0" aria-label="Size of the code" aria-controls="code" aria-valuemin="0" aria-valuemax="90" title="Drag to resize, double-click to hide or show the code"></div>
 <iframe id="visual" title="Visual editor" sandbox="allow-scripts allow-forms"></iframe>
 </main>
 <dialog id="ask" aria-labelledby="ask-title">
