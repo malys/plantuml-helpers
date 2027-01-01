@@ -74,9 +74,9 @@ async function pictures(catalog, icons, render) {
 /** Icons of Iconify, a free service with more than 200 000 of them. Only the searched words are sent there. */
 const ONLINE = { lib: 'iconify', title: 'Online' }
 /** The same, in its sets of logos only: among all the icons, "outline" gives hundreds that are not the application. */
-const APPS = { lib: 'apps', title: 'Apps', sets: 'selfhst,thesvg-color,logos,devicon,skill-icons', popular: `home-assistant jellyfin immich nextcloud paperless-ngx vaultwarden traefik portainer proxmox grafana gitea forgejo plex sonarr radarr pi-hole adguard-home
-    authentik authelia thesvg-color:uptime-kuma n8n node-red outline bookstack thesvg-color:silverbullet obsidian joplin mealie homepage nginx-proxy-manager caddy tailscale wireguard syncthing navidrome audiobookshelf frigate mosquitto zigbee2mqtt esphome ollama open-webui minio
-    mattermost rocket-chat unraid truenas-scale synology opnsense pfsense crowdsec influxdb prometheus` }
+const APPS = { lib: 'apps', title: 'Apps', sets: 'selfhst,thesvg-color,logos,devicon,skill-icons', popular: `home-assistant jellyfin immich nextcloud paperless-ngx bitwarden traefik portainer proxmox gitea forgejo plex sonarr radarr pi-hole adguard-home
+    authentik authelia thesvg-color:uptime-kuma n8n node-red outline bookstack thesvg-color:silverbullet obsidian joplin mealie homepage nginx-proxy-manager material-icon-theme:caddy tailscale syncthing navidrome audiobookshelf frigate mosquitto esphome coolicons:ollama open-webui minio
+    mattermost rocket-chat unraid truenas-scale opnsense pfsense influxdb prometheus` }
 const ICONIFY = 'https://api.iconify.design'
 /** What PlantUML draws: the others, such as gradients and masks, give a wrong picture. */
 const DRAWN = /^(?:\s*<\/?(?:g|path|circle|ellipse|rect|line|polyline|polygon)(?:\s+[\w:-]+="[^"<>]*")*\s*\/?>)+\s*$/
@@ -151,8 +151,8 @@ async function searchOnline(query, get = fetch, { sets: only, popular = '' } = O
     return wanted.flatMap(([set, name]) => {
         const found = sets.get(set), icon = found?.icons?.[name]
         const body = flatten(String(icon?.body ?? '').replace(/\s+/g, ' ')), width = icon?.width ?? found?.width ?? 16, height = icon?.height ?? found?.height ?? 16
-        // The JavaScript PlantUML fails on an outline of more than 6000 letters
-        if (body.length > 10000 || /<[^>]{5000}/.test(body) || !DRAWN.test(body) || body.includes('url(') || (TURNED.test(body) && /\bd="[^"]*A/.test(body)) || !(width > 0 && height > 0)) return []
+        // The JavaScript PlantUML, in Chrome, fails on an outline of more than 2000 letters
+        if (body.length > 10000 || /<[^>]{1800}/.test(body) || !DRAWN.test(body) || body.includes('url(') || (TURNED.test(body) && /\bd="[^"]*A/.test(body)) || !(width > 0 && height > 0)) return []
         // PlantUML takes the size of the viewBox: here the same for every icon
         const scale = SIZE / Math.max(width, height), round = (n) => Math.round(n * 1000) / 1000
         const svg = `viewBox="0 0 ${SIZE} ${SIZE}"><g transform="translate(${round((SIZE - width * scale) / 2)} ${round((SIZE - height * scale) / 2)}) scale(${round(scale)})">${body}</g></svg>`

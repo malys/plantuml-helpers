@@ -26,7 +26,7 @@ test('one icon PlantUML does not know does not hide the others', async () => {
 
 test('online icons: drawn by PlantUML at one size, and nothing else gets in the diagram', async () => {
     const path = '<path fill="currentColor" d="M0 0h1"/>', asked = []
-    const bodies = { key: `${path}\n${path}`, wide: path, gradient: '<path fill="url(#a)" d="M0 0"/>', outline: `<path d="M0 0${'h1'.repeat(3000)}"/>`, script: '<script>x</script>', click: '<path onclick="a>b" d="M0"/>@enduml', huge: path.repeat(400) }
+    const bodies = { key: `${path}\n${path}`, wide: path, gradient: '<path fill="url(#a)" d="M0 0"/>', outline: `<path d="M0 0${'h1'.repeat(1000)}"/>`, script: '<script>x</script>', click: '<path onclick="a>b" d="M0"/>@enduml', huge: path.repeat(400) }
     const get = async (url) => {
         asked.push(url)
         if (url.includes('/search?')) return { ok: true, json: async () => ({ icons: [...Object.keys(bodies).map(n => `a-b:${n}`), 'down:x', '../x:y', 'a:b:c'], collections: { 'a-b': { name: 'Set', license: { title: 'MIT' } } } }) }

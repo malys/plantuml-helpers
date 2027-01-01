@@ -259,7 +259,7 @@ async function scenario() {
         // An icon of the online library, from a fake one
         const fetched = window.fetch
         window.fetch = async (url, options) => !String(url).startsWith('https://api.iconify.design/') ? fetched(url, options)
-            : Response.json(url.includes('/search?') ? { icons: ['mdi:key'], collections: {} } : { width: 24, height: 24, icons: { key: { body: `<path fill="#ff0000" d="M2 2h20v20H2z"/>${`<path fill="#ff0000" d="M9 9${'c.1.2.3.4.5.6'.repeat(370)}z"/>`.repeat(2)}` } } })
+            : Response.json(url.includes('/search?') ? { icons: ['mdi:key'], collections: {} } : { width: 24, height: 24, icons: { key: { body: `<path fill="#ff0000" d="M2 2h20v20H2z"/>${`<path fill="#ff0000" d="M9 9${'c.1.2.3.4.5.6'.repeat(130)}z"/>`.repeat(5)}` } } })
         type(boxes)
         act({ type: 'search', query: 'key', lib: 'iconify' })
         await until('the online icon', () => $('text').value.includes('<$mdi_key>') || act({ type: 'icon', alias: 'B', icon: 'iconify/mdi key' }) && false)
@@ -523,32 +523,3 @@ test('in French, files are dropped and the shortcuts work', { skip: !chrome ? 'n
         name: 'dropped.puml', both: ['@startuml\nnode One\n@enduml\n\n@startuml\nnode Two\n@enduml\n', 'One.puml'], refused: 'Déposez un fichier PlantUML, docker-compose, Kubernetes, SQL, OpenAPI ou Keycloak.', quick: true, keys: 'Raccourcis clavier', saved: ['One.puml'],
     })
 })
-
-async function measure() {
-    const out = []
-    try {
-        await new Promise(r => addEventListener('load', r))
-        window.PLANTUML_STDLIB_BASE = '/engine/'
-        await new Promise((r, j) => document.head.append(Object.assign(document.createElement('script'), { src: '/engine/viz-global.js', onload: r, onerror: j })))
-        const viz = await window.Viz.instance(), { renderToString } = await import('/engine/plantuml.js')
-        window.PLANTUML_VIZ = { instance: async () => ({ renderString: (d, o) => viz.renderString(d, o) }) }
-        let seen = ''
-        addEventListener('error', e => { seen += ` error:${e.message}` }); addEventListener('unhandledrejection', e => { seen += ` rejection:${e.reason}` })
-        const draw = (path, n) => new Promise(r => {
-            seen = ''
-            const at = performance.now(), end = (what) => r(`${what} ${Math.round(performance.now() - at)}ms${seen}`.slice(0, 160))
-            setTimeout(end, 4000, 'HANGS'); const look = setInterval(() => { if (seen) { clearInterval(look); end('BROKEN') } }, 50); setTimeout(clearInterval, 4000, look)
-            const body = `<path fill="#ff0000" d="${path}z"/>`.repeat(n)
-            renderToString(`@startuml\nsprite s <svg viewBox="0 0 48 48">${body}</svg>\nrectangle "<$s>" as A\n@enduml`.split('\n'), svg => end(/#ff0000|#f00\b/i.test(svg) ? 'ok' : 'WRONG'), m => end(`FAILS ${m}`))
-        })
-        const size = Number(new URLSearchParams(location.search).get('n'))
-        const fill = (piece) => 'M9 9' + piece.repeat(Math.round(size / piece.length))
-        for (const [name, piece] of [['curves', 'c.1.2.3.4.5.6'], ['lines', 'l1 1'], ['long', 'c1.234 2.345 3.456 4.567 5.678 6.789']]) out.push(`${name}: ${await draw(fill(piece), 1)} | after ${await draw('M2 2h20v20H2', 1)}`)
-    } catch (e) { out.push(String(e)) }
-    await fetch('/result', { method: 'POST', body: JSON.stringify(out) })
-}
-test('measure', { skip: !chrome, timeout: 60000, concurrency: 3 }, (t) => Promise.all([1000, 2000, 2500, 3000, 3500, 4000, 4800, 6000].map(n => t.test(`measure ${n}`, async (t) => {
-    const { address, result } = await serve(t, measure)
-    browse(t, `${address}?n=${n}`)
-    for (const line of await result) console.log(`MEASURE ${n} ${line}`)
-}))))
