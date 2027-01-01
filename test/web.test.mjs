@@ -129,6 +129,20 @@ test('a server gets the diagram, and says what is wrong', async (t) => {
     assert.deepEqual(await run('', text), { error: 'PlantUML failed: drawn in the page' })
 })
 
+test('the page draws neither what is out of date nor the same text twice', async () => {
+    const drawn = [], run = runWith({ serverOf: () => '', draw: async (text) => { drawn.push(text); if (text === 'bad' && drawn.length < 4) throw new Error('lost'); return `<svg>${text}</svg>` } })
+    let last
+    const type = (text) => { last = text; return run('', text, 'svg', {}, () => last !== text) }
+    assert.deepEqual((await Promise.all(['a', 'ab', 'abc'].map(type))).map(r => r.image), [undefined, undefined, '<svg>abc</svg>'])
+    assert.equal((await run('', 'abc')).image, '<svg>abc</svg>')
+    assert.deepEqual(drawn, ['abc'])
+    // An error is not kept
+    assert.match((await run('', 'bad')).error, /lost/); await run('', 'x'); assert.equal((await run('', 'bad')).image, '<svg>bad</svg>')
+    for (let i = 0; i < 8; i++) await run('', `n${i}`)
+    drawn.length = 0; await run('', 'abc'); await run('', 'n7')
+    assert.deepEqual(drawn, ['abc'])
+})
+
 const site = path.join(root, 'site')
 
 /** Runs inside the page: draws with both layouts, edits as the visual editor does, undoes. */
@@ -245,7 +259,7 @@ async function scenario() {
         // An icon of the online library, from a fake one
         const fetched = window.fetch
         window.fetch = async (url, options) => !String(url).startsWith('https://api.iconify.design/') ? fetched(url, options)
-            : Response.json(url.includes('/search?') ? { icons: ['mdi:key'], collections: {} } : { width: 24, height: 24, icons: { key: { body: '<path fill="#ff0000" d="M2 2h20v20H2z"/>' } } })
+            : Response.json(url.includes('/search?') ? { icons: ['mdi:key'], collections: {} } : { width: 24, height: 24, icons: { key: { body: `<path fill="#ff0000" d="M2 2h20v20H2z"/>${`<path fill="#ff0000" d="M9 9${'c.1.2.3.4.5.6'.repeat(130)}z"/>`.repeat(5)}` } } })
         type(boxes)
         act({ type: 'search', query: 'key', lib: 'iconify' })
         await until('the online icon', () => $('text').value.includes('<$mdi_key>') || act({ type: 'icon', alias: 'B', icon: 'iconify/mdi key' }) && false)
@@ -485,6 +499,10 @@ async function french() {
         frame().postMessage({ drop: '@startuml\nnode Dropped\n@enduml\n', name: 'dropped.puml' }, '*')
         await until('the file dropped on the visual editor', () => $('text').value.includes('Dropped'))
         result.name = $('name').value
+        const two = new DataTransfer()
+        for (const name of ['One', 'Two']) two.items.add(new File([`@startuml\nnode ${name}\n@enduml`], `${name}.puml`))
+        document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: two, bubbles: true, cancelable: true }))
+        result.both = await until('both files', () => $('text').value.includes('Two') && [$('text').value, $('name').value])
         frame().postMessage({ drop: 'x', name: 'photo.jpg' }, '*')
         result.refused = await until('the message', () => $('message').textContent)
         press('/'); result.quick = !!await until('the quick line', async () => (await ask()).focus === 'quick')
@@ -502,6 +520,6 @@ test('in French, files are dropped and the shortcuts work', { skip: !chrome ? 'n
     assert.deepEqual(await result, {
         page: { lang: 'fr', first: 'Ajouter le premier élément', looks: 'Style', hint: 'Web > API > PostgreSQL, Redis : lit', drop: true, strong: 'Diagramme vide : ajoutez un élément, ou partez d’un modèle' },
         header: ['fr', 'Ouvrir', 'Image PNG avec le code dedans', 'Plein écran', 'https://plantuml.example.com'],
-        name: 'dropped.puml', refused: 'Déposez un fichier PlantUML, docker-compose, Kubernetes, SQL, OpenAPI ou Keycloak.', quick: true, keys: 'Raccourcis clavier', saved: ['dropped.puml'],
+        name: 'dropped.puml', both: ['@startuml\nnode One\n@enduml\n\n@startuml\nnode Two\n@enduml\n', 'One.puml'], refused: 'Déposez un fichier PlantUML, docker-compose, Kubernetes, SQL, OpenAPI ou Keycloak.', quick: true, keys: 'Raccourcis clavier', saved: ['One.puml'],
     })
 })

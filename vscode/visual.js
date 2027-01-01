@@ -103,7 +103,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         ready.then(() => panel.webview.postMessage({ draw: { id, ...job } }))
     })
     const inPage = runWith({ serverOf: () => '', draw: (text, elk) => ask({ text, elk }) })
-    const render = (text) => engine?.draws(text) ? inPage(document.fileName, text) : run(document.fileName, text, 'svg', { ...process.env, ...plantumlEnv() })
+    const render = (text, stale) => (engine?.draws(text) ? inPage : run)(document.fileName, text, 'svg', { ...process.env, ...plantumlEnv() }, stale)
 
     /** Tells the page which diagrams the file has, and which one is shown. */
     let told
@@ -171,7 +171,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
             type, empty, isC4, title: core.titleOf(text), quick: QUICK.test(type), groups: assist.groupsOf(diagram).length, elements: known,
             relations: relations.map(({ from, to, line, arrow, macro, fields }) => ({ from, to, line, fields, arrow: arrow ? edit.paint(arrow) : macro.name, color: edit.colorOf(diagram, { line, arrow, macro }), dashed: arrow && /^(DESCRIPTION|CLASS|SEQUENCE)$/.test(type) ? edit.isDashed(arrow, type === 'SEQUENCE') : undefined })),
             arrows: ARROWS[isC4 ? 'C4' : type] ?? {}, cloud,
-            providers: type === 'DESCRIPTION' || (empty && PALETTES[type]) ? [...icon.PROVIDERS, icon.ONLINE].map(({ lib, title }) => ({ lib, title })) : [],
+            providers: type === 'DESCRIPTION' || (empty && PALETTES[type]) ? [...icon.PROVIDERS, icon.APPS, icon.ONLINE].map(({ lib, title }) => ({ lib, title })) : [],
             templates: empty && !isC4 ? templates.map(([title, { prefix, description }]) => ({ name: prefix[0], title, description })) : undefined,
             // Boundaries of C4 sequence diagrams have no braces
             palettes: (empty && !isC4 && PALETTES[type] ? [PALETTES.DESCRIPTION, C4, PALETTES.SEQUENCE, PALETTES.CLASS, PALETTES.STATE]
@@ -196,7 +196,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         const current = block()
         if (!current) return panel.webview.postMessage({ error: tr('This file has no @startuml ... @enduml diagram.') })
         panel.webview.postMessage({ busy: true })
-        const result = await render(current.text)
+        const result = await render(current.text, () => mine !== turn)
         if (mine !== turn) return // a newer text is being rendered
         // Some types, such as ditaa, are always PNG
         const png = result?.image?.[0] === 0x89 && result.image[1] === 0x50
@@ -278,7 +278,7 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         command: (_before, { name }) => Object.hasOwn(COMMANDS, name) ? inText(`plantumlHelpers.${COMMANDS[name]}`)
             : Object.hasOwn(EXPORTS, name) && (outline || /^(?:png|import)$/.test(name)) && inText(`plantumlHelpers.${EXPORTS[name]}`, false),
         across: (before) => apply(before, edit.toggleAcross(before.text)),
-        search: (_before, { query, lib }) => lib === icon.ONLINE.lib ? online(String(query)) : offer({ query, lib }, { icons: catalog.searchIcons(String(query), { only: lib || undefined, libraries: libraries(document), limit: 60 }) }),
+        search: (_before, { query, lib }) => [icon.APPS, icon.ONLINE].some(p => p.lib === lib) ? online(String(query), lib) : offer({ query, lib }, { icons: catalog.searchIcons(String(query), { only: lib || undefined, libraries: libraries(document), limit: 60 }) }),
         browse: (_before, { lib, category }) => icon.PROVIDERS.some(p => p.lib === lib) && offer({ query: '', lib, category }, icon.browse(catalog, lib, category)),
         template(before, { name }) {
             const found = templates.find(([, t]) => t.prefix[0] === name)
@@ -461,9 +461,9 @@ function openVisualEditor({ catalog, libraries, plantumlEnv, engine, themes = []
         return offered.includes(wanted) ? wanted : offered[0]
     }
     /** The other actions do not wait for the answer. */
-    function online(query) {
-        const mine = ++looking, asked = { query, lib: icon.ONLINE.lib }
-        icon.searchOnline(query).then(icons => ({ icons }), e => ({ icons: [], note: tr('The online icons cannot be reached: {0}.', e.message) }))
+    function online(query, lib) {
+        const mine = ++looking, asked = { query, lib }
+        icon.searchOnline(query, undefined, lib === icon.APPS.lib ? icon.APPS : undefined).then(icons => ({ icons }), e => ({ icons: [], note: tr('The online icons cannot be reached: {0}.', e.message) }))
             .then(found => { if (mine === looking) offer(asked, found) })
     }
     /** Sends the icons, then their pictures as PlantUML draws them. */

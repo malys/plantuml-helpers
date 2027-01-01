@@ -212,7 +212,7 @@ if (words.lang) {
         for (const node of e.childNodes) if (node.nodeType === Node.TEXT_NODE && node.data.trim()) node.data = node.data.replace(node.data.trim(), (text) => tr(text))
     }
 }
-const { draw, toPng } = need('./draw.js')({ base: new URL('engine/', location.href).href, need })
+const { draw, toPng, warm } = need('./draw.js')({ base: new URL('engine/', location.href).href, need })
 let visual
 loaded['./cli.js'].run = need('./render.js').runWith({ serverOf: () => $('server').value.trim(), draw })
 
@@ -329,9 +329,14 @@ async function take(dropped) {
     await read(known)
 }
 catchFiles(take)
+const IMPORTED = /\.(?:json|ya?ml|sql|ddl)$/i
 async function read(chosen) {
     const files = await Promise.all(chosen.map(async (file) => ({ name: file.name, text: await file.text() })))
-    if (!/\.(?:json|ya?ml|sql|ddl)$/i.test(files[0].name)) return open(files[0].text, files[0].name)
+    if (!IMPORTED.test(files[0].name)) {
+        // Several files become one, with all their diagrams
+        const diagrams = files.filter(f => !IMPORTED.test(f.name))
+        return open(diagrams.length > 1 ? diagrams.map(f => f.text.trimEnd()).join('\n\n') + '\n' : files[0].text, files[0].name)
+    }
     try {
         const { drawFiles, isKeycloak } = need('./imports.js')
         if (isKeycloak(files)) return await openKeycloak(files)
@@ -403,6 +408,7 @@ async function start() {
     $('name').value = stored('name') || 'diagram.puml'
     $('server').value = stored('server') || ''
     showPrivacy()
+    if (!$('server').value) warm() // at the same time as the catalog
     const response = await fetch('catalog.json')
     if (!response.ok) throw new Error(`the catalog answered ${response.status}`)
     catalog = new core.Catalog(await response.json())

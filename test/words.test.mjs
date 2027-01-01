@@ -24,7 +24,7 @@ function textsOf(name) {
 const SAME = /^(?:|[^A-Za-z]*|\.puml|PNG|PlantUML Helpers|https:.*|English|Français)$/
 
 test('every text has its French one', () => {
-    const french = wordsOf('fr-CA'), used = new Set(['vscode/visual.html', 'vscode/visual.js', 'web/index.html', 'web/app.js'].flatMap(textsOf))
+    const french = wordsOf('fr-CA'), used = new Set(['vscode/visual.html', 'vscode/visual.js', 'vscode/page.js', 'web/index.html', 'web/app.js'].flatMap(textsOf))
     assert.ok(used.size > 200, `${used.size} texts found`)
     assert.deepEqual([...used].filter(text => !SAME.test(text) && !Object.hasOwn(french, text)), [])
     const { TYPES, kindsOf } = require('../vscode/lines.js'), kinds = Object.keys(TYPES).flatMap(type => kindsOf(type).map(k => k.kind))
