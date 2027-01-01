@@ -200,14 +200,15 @@ async function scenario() {
         const [saving, copying] = document.querySelectorAll('.menu'), opened = () => [saving.open, copying.open]
         const list = () => saving.lastElementChild.getBoundingClientRect()
         result.menus = [$('puml').checkVisibility()]
-        saving.firstElementChild.click()
+        const placed = () => new Promise(r => setTimeout(r, 50))
+        saving.firstElementChild.click(); await placed()
         result.menus.push($('puml').checkVisibility(), list().right <= innerWidth && document.elementFromPoint(list().left + 20, list().bottom - 12)?.closest('button')?.id)
         copying.firstElementChild.click(); await until('one menu', () => !saving.open); result.menus.push(opened())
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); result.menus.push(opened(), document.activeElement === copying.firstElementChild)
         for (const leave of [() => $('puml').click(), () => $('text').click(), () => { $('visual').focus(); window.dispatchEvent(new Event('blur')) }]) { saving.open = true; leave(); result.menus.push(saving.open) }
         // The options stay open while they are changed, and the bar says when diagrams leave the browser
         const options = document.querySelector('.last'), box = () => options.lastElementChild.getBoundingClientRect(), serve = (address) => { $('server').value = address; $('server').dispatchEvent(new Event('change')) }
-        options.firstElementChild.click(); $('server').click()
+        options.firstElementChild.click(); $('server').click(); await placed()
         result.options = [options.open, box().left >= 0 && box().right <= innerWidth, $('privacy').textContent]
         serve(location.origin); result.options.push($('privacy').textContent === `Diagrams are sent to ${location.host}.`)
         serve(''); $('text').click(); result.options.push(options.open, $('full').textContent.trim(), $('full').getAttribute('aria-label'))
@@ -431,10 +432,17 @@ function phone() {
         localStorage.clear() // what this large page kept: the phone comes for the first time
         document.body.replaceChildren(frame)
         let timer
-        addEventListener('message', ({ data }) => {
+        addEventListener('message', async ({ data }) => {
             if (!data.bars) return
             clearInterval(timer)
-            const page = frame.contentDocument, fits = [...page.querySelectorAll('.menu')].map(menu => { menu.open = true; const { left, right } = menu.lastElementChild.getBoundingClientRect(); menu.open = false; return left >= 0 && right <= 390 })
+            const page = frame.contentDocument, fits = []
+            for (const menu of page.querySelectorAll('.menu')) {
+                menu.open = true
+                await new Promise(r => setTimeout(r, 50))
+                const { left, right, top } = menu.lastElementChild.getBoundingClientRect()
+                fits.push(left >= 0 && right <= 390 && top >= menu.getBoundingClientRect().bottom)
+                menu.open = false
+            }
             fetch('/result', { method: 'POST', body: JSON.stringify({ ...data, fits, heights: ['code', 'split', 'visual'].map(id => page.getElementById(id).offsetHeight), header: page.querySelector('header').offsetHeight, wide: page.documentElement.scrollWidth }) })
         })
         timer = setInterval(() => { const add = frame.contentDocument?.getElementById('visual'); add?.contentWindow?.postMessage({ measure: true }, '*') }, 1500)

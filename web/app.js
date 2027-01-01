@@ -366,6 +366,11 @@ $('language').onchange = () => {
     if (stored('language') === $('language').value && (stored('text') ?? EMPTY) === area.value) location.reload()
     else tell(tr('This browser keeps nothing for this page: the language cannot be changed.'), true)
 }
+// Under its button, and inside of the window
+for (const menu of menus) menu.ontoggle = () => {
+    const [{ left, bottom }, list] = [menu.firstElementChild.getBoundingClientRect(), menu.lastElementChild]
+    if (menu.open) Object.assign(list.style, { left: `${Math.max(8, Math.min(left, innerWidth - list.offsetWidth - 8))}px`, top: `${bottom + 4}px` })
+}
 $('name').onchange = () => store('name', $('name').value)
 $('server').onchange = () => {
     const address = $('server').value.trim()
