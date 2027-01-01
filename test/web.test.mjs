@@ -383,7 +383,7 @@ async function serve(t, inside) {
         if (request.method === 'POST') { let body = ''; for await (const part of request) body += part; response.end(); return finish(JSON.parse(body)) }
         const name = path.normalize(new URL(request.url, 'http://x').pathname).replace(/\/$/, '/index.html'), file = path.join(site, name)
         if (!fs.existsSync(file)) { response.statusCode = 404; return response.end() }
-        response.setHeader('content-type', { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' }[path.extname(file)] ?? 'text/plain')
+        response.setHeader('content-type', { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm' }[path.extname(file)] ?? 'text/plain')
         const content = fs.readFileSync(file)
         response.end(name === '/index.html' ? content.toString().replace('<script src="modules.js">', () => `<script>(${inside})()</script><script src="modules.js">`) : content)
     })
@@ -522,4 +522,44 @@ test('in French, files are dropped and the shortcuts work', { skip: !chrome ? 'n
         header: ['fr', 'Ouvrir', 'Image PNG avec le code dedans', 'Plein écran', 'https://plantuml.example.com'],
         name: 'dropped.puml', both: ['@startuml\nnode One\n@enduml\n\n@startuml\nnode Two\n@enduml\n', 'One.puml'], refused: 'Déposez un fichier PlantUML, docker-compose, Kubernetes, SQL, OpenAPI ou Keycloak.', quick: true, keys: 'Raccourcis clavier', saved: ['One.puml'],
     })
+})
+
+test('WebAssembly: what it cannot draw goes to the other engine', { skip: !fs.existsSync(site) && 'run web/build.mjs first' }, () => {
+    const { NOT_IN_WASM } = require('../vscode/draw.js')
+    for (const text of ['!include <awslib14/AWSCommon>', '!include <ibm/all>', 'a : <img:data:image/png;base64,AA{scale=0.5}>', 'a : <math>x</math>', '@startlatex\nx', '@startditaa\n+', '@startuml\nsudoku']) assert.match(text, NOT_IN_WASM)
+    for (const text of ['!include <C4/C4_Container>', '!include <logos/docker>', 'node "math, latex and scale"', '<img:data:image/png;base64,AA>']) assert.doesNotMatch(text, NOT_IN_WASM)
+    // The libraries whose icons are such images: a new version of PlantUML may have others
+    const engine = path.join(site, 'engine')
+    for (const file of fs.readdirSync(engine).filter(f => f.endsWith('.min.js'))) {
+        if (fs.readFileSync(path.join(engine, file), 'utf8').includes('<img')) assert.match(`!include <${file.replace('.min.js', '')}/x>`, NOT_IN_WASM)
+    }
+})
+
+/** Runs inside the page: the engine that draws each diagram, and how many images it has. */
+async function engines() {
+    const result = {}, asked = () => performance.getEntriesByType('resource').map(e => e.name.match(/(plantuml(?:-wasm)?)\.js$/)?.[1]).filter(Boolean).sort()
+    try {
+        for (let i = 0; i < 300 && !document.getElementById('visual')?.contentWindow; i++) await new Promise(r => setTimeout(r, 100))
+        const create = URL.createObjectURL, blobs = []
+        URL.createObjectURL = (blob) => { blobs.push(blob); return create(blob) }
+        HTMLAnchorElement.prototype.click = () => {}
+        const draw = async (text) => {
+            blobs.length = 0
+            const area = document.getElementById('text')
+            area.value = text; area.dispatchEvent(new Event('input')); document.getElementById('svg').click()
+            for (let i = 0; i < 200; i++) { const svg = blobs.find(b => b.type === 'image/svg+xml'); if (svg) return svg.text(); await new Promise(r => setTimeout(r, 100)) }
+            throw new Error(`no image: ${document.getElementById('message').textContent}`)
+        }
+        const c4 = await draw('@startuml\n!include <C4/C4_Container>\nPerson(u, "User")\nContainer(a, "App", "Go")\nRel(u, a, "Uses")\n@enduml')
+        result.c4 = [/Uses/.test(c4), asked()]
+        const aws = await draw('@startuml\n!include <awslib14/AWSCommon>\n!include <awslib14/Groups/VPC>\nVPCGroup(v, "v") {\nrectangle a\n}\n@enduml')
+        result.aws = [(aws.match(/<image/g) ?? []).length, asked()]
+    } catch (e) { result.failure = String(e.stack) }
+    await fetch('/result', { method: 'POST', body: JSON.stringify(result) })
+}
+
+test('the page draws with WebAssembly, and the groups of AWS keep their icon', { skip: !chrome ? 'no Chrome' : !fs.existsSync(path.join(site, 'engine/plantuml.wasm')) && 'no WebAssembly in the build', timeout: 90000 }, async (t) => {
+    const { address, result } = await serve(t, `() => addEventListener('load', ${engines})`)
+    browse(t, address)
+    assert.deepEqual(await result, { c4: [true, ['plantuml-wasm']], aws: [1, ['plantuml', 'plantuml-wasm']] })
 })

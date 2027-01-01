@@ -20,6 +20,8 @@ jobs:
       # PlantUML in JavaScript, for the web version. A new version needs its sha256
       JS_PLANTUML: 1.2026.10
       JS_PLANTUML_SHA256: 7514c96b39e15f8e18f0f9597a01aa0ca3ecf385aee274cd5d2b45988c2c134f
+      # The same in WebAssembly, which is only on npm
+      WASM_PLANTUML_SHA256: 00e3d2849d443dd77d6ca9bdf8aedc63bd26ff86025972b617cb96f4678655ca
     steps:
       # GitHub disables scheduled workflows after 60 days without a commit; enabling resets that clock.
       # First step, so that a broken upstream library does not stop it.
@@ -38,6 +40,9 @@ jobs:
           gh release download "v$JS_PLANTUML" -R plantuml/plantuml -p "js-plantuml-$JS_PLANTUML.zip"
           echo "$JS_PLANTUML_SHA256  js-plantuml-$JS_PLANTUML.zip" | sha256sum -c
           unzip -q "js-plantuml-$JS_PLANTUML.zip" -d js-plantuml
+          curl -sSf -o core.tgz "https://registry.npmjs.org/@plantuml/core/-/core-$JS_PLANTUML.tgz"
+          echo "$WASM_PLANTUML_SHA256  core.tgz" | sha256sum -c
+          tar xzf core.tgz --strip-components=1 -C js-plantuml package/plantuml-wasm.js package/plantuml.wasm package/plantuml.wasm-runtime.js
           node web/build.mjs js-plantuml
       - run: npm test
       - name: Render the templates with the latest stable PlantUML
