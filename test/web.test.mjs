@@ -139,7 +139,7 @@ async function scenario() {
         e.stopImmediatePropagation()
         if (e.data.test === 'look') return parent.postMessage({ look: getComputedStyle(document.querySelector('#canvas')).backgroundColor }, '*')
         const byId = (id) => document.getElementById(id)
-        if (e.data.test === 'bar') return parent.postMessage({ bar: { titles: [...byId('list').options].map(o => o.text), one: byId('list').hidden, rank: byId('list').value, theme: byId('theme').value, themes: byId('theme').options.length > 30, outline: !byId('send').hidden } }, '*')
+        if (e.data.test === 'bar') return parent.postMessage({ bar: { titles: [...byId('list').options].map(o => o.text), one: byId('list').hidden, rank: byId('list').value, theme: byId('theme').value, themes: byId('theme').options.length > 30, outline: !byId('send').hidden, png: !byId('png').hidden } }, '*')
         if (e.data.test === 'click') return byId(e.data.id).click()
         if (e.data.test === 'change') { byId(e.data.id).value = e.data.value; return byId(e.data.id).dispatchEvent(new Event('change')) }
         const find = async (selector) => { for (;;) { const found = document.querySelector(selector); if (found) return found; await new Promise(r => setTimeout(r, 50)) } }
@@ -180,11 +180,27 @@ async function scenario() {
         const { width, height } = range.getBoundingClientRect(), padding = 20
         const gaps = [$('text').scrollHeight - padding - height, $('text').scrollWidth - padding - width]
         result.size = Math.abs(gaps[0]) < 9 && Math.abs(gaps[1]) < 14 || gaps
-        // The corner that resizes is not covered, and the frame follows the text area
-        const corner = $('text').getBoundingClientRect(), wide = $('code').offsetWidth
-        $('text').style.width = `${corner.width + 50}px`
-        result.resize = [document.elementFromPoint(corner.right - 3, corner.bottom - 3)?.id, above.resize, $('code').offsetWidth - wide, Math.round($('code').clientHeight - corner.height)]
-        $('text').style.width = ''
+        // The line between both parts, down to the diagram alone, which keeps the place in the text
+        const widths = () => [$('code').offsetWidth, $('text').offsetWidth, $('visual').offsetWidth].map(w => Math.round(100 * w / innerWidth)), place = $('text').scrollTop
+        const key = (name) => $('split').dispatchEvent(new KeyboardEvent('keydown', { key: name }))
+        const pull = (to) => {
+            $('split').setPointerCapture = () => {}
+            $('split').hasPointerCapture = () => true
+            $('split').dispatchEvent(new PointerEvent('pointermove', { clientX: innerWidth * to, clientY: 300 }))
+        }
+        result.resize = [widths()[0]]
+        pull(.6); result.resize.push(widths()[0], widths()[1])
+        pull(.01); result.resize.push(widths()[0], widths()[2] >= 99, getComputedStyle($('text')).visibility)
+        key('Enter'); result.resize.push(widths()[0], $('text').scrollTop === place)
+        $('split').dispatchEvent(new MouseEvent('dblclick'))
+        result.resize.push(widths()[0])
+        // Going to a line shows the code again
+        act({ type: 'text', line: 2 })
+        await until('the code', () => widths()[0] === 60)
+        pull(.34)
+        document.documentElement.classList.add('full')
+        result.full = [$('visual').offsetWidth === innerWidth, $('visual').offsetHeight === innerHeight, !$('full').hidden]
+        document.documentElement.classList.remove('full')
         type(boxes)
         const graphviz = await (await draw('svg')).text()
         act({ type: 'command', name: 'elk' })
@@ -232,7 +248,7 @@ async function scenario() {
         await bar('the added diagram', b => b.titles.length === 2 && b.rank === '1')
         type($('text').value.replace('@startuml\n\n', '@startuml\ntitle Second\ncomponent Two\n'))
         const both = await bar('the title', b => b.titles[1] === '2. Second')
-        seen.push(both.one, both.titles, both.rank, both.outline, await texts())
+        seen.push(both.one, both.titles, both.rank, both.outline || both.png, await texts())
         await until('the shape in the second diagram', () => $('text').value.includes('Late') || act({ type: 'add', kind: 'node', values: { label: 'Late' } }) && false)
         seen.push($('text').value.indexOf('Late') > $('text').value.indexOf('Second'))
         act({ type: 'undo' })
@@ -261,6 +277,16 @@ async function scenario() {
         const change = (id, value) => { $(id).value = value; $(id).dispatchEvent(new Event('change')) }
         result.look = []
         for (const look of ['dark', 'light']) { change('look', look); result.look.push(getComputedStyle(document.body).backgroundColor, await ask('look')) }
+        // Keycloak: two clients, one is chosen
+        const realm = { realm: 'shop', groups: [{ name: 'Support', clientRoles: { orders: ['read'], hr: ['boss'] } }] }, files = new DataTransfer()
+        files.items.add(new File([JSON.stringify(realm)], 'realm.json'))
+        $('file').click = () => { $('file').files = files.files; $('file').dispatchEvent(new Event('change')) }
+        $('keycloak').click()
+        await until('the choice of clients', () => $('ask').open)
+        $('choices').querySelector('input').click()
+        $('ask').querySelector('button').click()
+        const views = await bar('the three views', b => b.titles.length === 3)
+        result.keycloak = [$('file').accept, views.titles, $('text').value.includes('Client orders'), $('text').value.includes('Client hr'), (await (await draw('svg')).text()).includes('Support')]
         type('@startuml\nfoo bar baz\n@enduml\n')
         $('message').textContent = ''
         $('svg').click()
@@ -285,7 +311,7 @@ test('the built page draws with Graphviz and ELK, edits and exports', { skip: !c
     browse(t, `http://127.0.0.1:${server.address().port}/`)
     const { failure, error, ...others } = await result
     assert.equal(failure, undefined)
-    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: ['text', 'horizontal', 50, 0], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true, online: [true, true],
+    assert.deepEqual(others, { colors: true, aligned: [], size: true, resize: [34, 60, 60, 0, true, 'hidden', 60, true, 0], full: [true, true, true], keycloak: ['.json', ['1. shop-roles', '2. shop-access-map', '3. shop-access-matrix'], true, false, true], type: 'DESCRIPTION', marks: true, straight: [false, true], undone: true, png: true, c4: true, online: [true, true],
         several: [true, false, ['1. first', '2. Second'], '1', false, ['Two'], true, ['One'], true, ['Two'], false], code: true,
         theme: [true, true, true, '', 'blueprint'], look: ['rgb(30, 30, 30)', 'rgb(30, 30, 30)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'] })
     assert.match(error, /line 2: .*Syntax Error/)

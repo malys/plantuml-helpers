@@ -63,6 +63,42 @@ function follow() {
 }
 for (const event of ['selectionchange', 'keyup', 'click']) area.addEventListener(event, follow)
 
+// ---- The room of the code: a part of the window, in percent, down to nothing
+const page = document.documentElement
+let size = 34
+function resize(percent) {
+    const now = percent < 8 ? 0 : Math.min(90, Math.round(percent * 10) / 10)
+    if (now) size = now // what comes back after hiding the code
+    page.style.setProperty('--code', `${size}%`)
+    page.classList.toggle('closed', !now)
+    $('split').setAttribute('aria-valuenow', Math.round(now))
+    store('code', now)
+}
+const isClosed = () => page.classList.contains('closed')
+const isColumn = () => getComputedStyle($('split').parentElement).flexDirection === 'column'
+$('split').onpointerdown = (e) => { e.preventDefault(); $('split').focus(); $('split').setPointerCapture(e.pointerId) } // also over the frame
+$('split').onpointermove = (e) => {
+    if (!$('split').hasPointerCapture(e.pointerId)) return
+    const room = $('split').parentElement.getBoundingClientRect()
+    resize(100 * (isColumn() ? (e.clientY - room.top) / room.height : (e.clientX - room.left) / room.width))
+}
+$('split').ondblclick = () => resize(isClosed() ? size : 0)
+$('split').onkeydown = (e) => {
+    const step = { ArrowLeft: -5, ArrowUp: -5, ArrowRight: 5, ArrowDown: 5 }[e.key]
+    if (step) resize(isClosed() ? (step > 0 ? 10 : 0) : size + step)
+    else if (e.key === 'Enter') resize(isClosed() ? size : 0)
+    else return
+    e.preventDefault()
+}
+$('full').hidden = !document.fullscreenEnabled
+$('full').onclick = () => page.requestFullscreen().catch(e => tell(`No full screen: ${e.message}`, true))
+document.addEventListener('fullscreenchange', () => page.classList.toggle('full', !!document.fullscreenElement))
+/** Before going to a line of the code. */
+async function showCode() {
+    if (document.fullscreenElement) { await document.exitFullscreen(); page.classList.remove('full') }
+    if (isClosed()) resize(size)
+}
+
 // ---- Light or dark. The page of the visual editor takes its colours from VS Code: here they are given to it
 const DARK = Object.entries({
     foreground: '#ccc', descriptionForeground: '#a6a6a6', errorForeground: '#ff9c94', 'editor-background': '#1e1e1e', 'editorWidget-background': '#2a2a2b', 'editorWidget-foreground': '#ccc',
@@ -126,7 +162,7 @@ const vscode = {
         activeTextEditor: editor, visibleTextEditors: [editor],
         createWebviewPanel: () => panel,
         onDidChangeTextEditorSelection: (listener) => { moves.add(listener) },
-        showTextDocument: async (_document, { selection } = {}) => { area.focus(); if (selection) editor.selection = selection; return editor },
+        showTextDocument: async (_document, { selection } = {}) => { if (selection) await showCode(); area.focus(); if (selection) editor.selection = selection; return editor },
         showInformationMessage: (message) => tell(message),
         showWarningMessage: (message) => tell(message, true),
         showErrorMessage: (message) => tell(message, true),
@@ -219,7 +255,9 @@ async function openKeycloak(files) {
     open(keycloak.drawRealms(realms, chosen, !$('server').value), `${realms[0].realm.replace(/[^\w-]+/g, '-')}.puml`)
 }
 $('new').onclick = () => { open(EMPTY, 'diagram.puml'); tell('New diagram. Undo brings the previous one back.') }
-$('open').onclick = () => $('file').click()
+const PLANTUML_FILES = $('file').accept
+$('open').onclick = () => { $('file').accept = PLANTUML_FILES; $('file').click() }
+$('keycloak').onclick = () => { $('file').accept = '.json'; $('file').click() }
 $('file').onchange = async ({ target }) => {
     const files = await Promise.all([...target.files].map(async (file) => ({ name: file.name, text: await file.text() })))
     target.value = '' // the same file can be opened again
@@ -240,6 +278,7 @@ const showPrivacy = () => { $('privacy').textContent = $('server').value ? 'Diag
 
 async function start() {
     $('look').value = stored('look') || ''
+    resize(Number(stored('code') ?? size))
     dress()
     area.value = stored('text') || EMPTY
     paint()
